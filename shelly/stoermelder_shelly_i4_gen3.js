@@ -1,42 +1,37 @@
 // =============================================================================
 //  Störmelder Hackschnitzelheizung – Skript für Shelly i4 Gen3 (auch Plus i4)
-//  Version 10: nur WhatsApp über Home Assistant + WAHA (Test per Button in HA)
-//             v10: Versand über die HA-Schnittstelle (REST-API) mit Token eines
-//                  eigenen Benutzers ohne Admin-Rechte statt über den Webhook.
-//                  HA antwortet dort mit Inhalt -> kein "Timed out" (-104) mehr.
+//  Version 11
 // =============================================================================
 //
 //  Anschluss:
 //   - SW1 (= "input:0"): Alarmausgang der Steuerung (230 V, gleiche Phase wie L).
-//     In der Shelly-App: Eingang 1 -> Typ "Switch".
-//   - SW2 bis SW4 werden nicht benötigt.
-//   - Testnachricht: Button "WhatsApp-Testnachricht senden" im HA-Dashboard
-//     (oder im Browser über /script/1/test, siehe unten).
+//     In der Shelly-App: Eingang 1 -> Typ "Switch". SW2 bis SW4 bleiben frei.
 //
 //  Funktion:
-//   - Leuchtet die Alarmlampe länger als ENTPRELLUNG_EIN_S -> Störmeldung
-//   - Ist die Lampe länger als ENTPRELLUNG_AUS_S aus -> Entwarnung
-//   - Erinnerungen (06:30 / 17:00) und das Unterdrücken doppelter Meldungen
-//     übernimmt Home Assistant, nicht der Shelly.
+//   - Lampe länger als ENTPRELLUNG_EIN_S an  -> Störmeldung
+//   - Lampe länger als ENTPRELLUNG_AUS_S aus -> Entwarnung
+//   - Erinnerungen (06:30 / 17:00) und das Verwerfen doppelter Meldungen macht
+//     Home Assistant.
 //
-//  Versand (einziger Weg):
-//   POST an https://DOMAIN:PORT/api/services/script/turn_on mit Token.
-//   HA startet das Skript script.hackschnitzel_shelly_meldung, das die Meldung
-//   an die Automation weitergibt; die schickt über WAHA an WhatsApp.
-//   Ist HA nicht erreichbar, wird alle WIEDERHOLUNG_S Sekunden neu versucht,
-//   höchstens SENDEVERSUCHE Mal (Standard: 20 x 30 s = 10 Minuten).
+//  Versand:
+//   Der Shelly startet in Home Assistant das Skript script.hackschnitzel_shelly_meldung
+//   (über die HA-Schnittstelle, mit Token). Das Skript gibt die Meldung an die
+//   Automation weiter, die sie per WAHA an WhatsApp schickt.
+//   Ist HA nicht erreichbar: alle WIEDERHOLUNG_S Sekunden neuer Versuch,
+//   höchstens SENDEVERSUCHE Mal (Standard 20 x 30 s = 10 Minuten).
 //   Jede Meldung hat eine eigene ID, HA verwirft Doppelte.
 //
 //  Zugang (geheim!) im Shelly unter Settings -> KVS eintragen:
-//     Schlüssel: ha_url     Wert: https://deine-domain:PORT   (ohne / am Ende)
-//     Schlüssel: ha_token   Wert: Langlebiges Zugriffstoken des Benutzers
-//                                 "shelly" (in HA ohne Administrator-Rechte)
+//     ha_url     https://deine-domain:PORT
+//     ha_token   Langlebiges Zugriffstoken des HA-Benutzers "shelly" (ohne Admin)
 //   Danach Skript einmal stoppen und starten.
 //
-//  Zusätzlich im Browser (IP und Skript-Nummer anpassen, meist 1):
-//   http://<IP-des-Shelly>/script/1/test     -> Testnachricht über den Shelly
+//  Im Browser (IP und Skript-Nummer anpassen, meist 1):
+//   http://<IP-des-Shelly>/script/1/test     -> Testnachricht
 //   http://<IP-des-Shelly>/script/1/status   -> aktueller Zustand
 // =============================================================================
+
+let VERSION = "11";
 
 let CONFIG = {
   ha_url: "https://DEINE-DOMAIN:PORT",  // besser per KVS "ha_url"
@@ -45,13 +40,13 @@ let CONFIG = {
   ha_zertifikat_pruefen: true,   // false nur bei selbstsigniertem Zertifikat
   standort: "Hackschnitzelheizung",
   eingang: "input:0",            // SW1: Alarmlampe
-  TEST_SPERRE_S: 30,             // Mindestabstand zwischen zwei Tests
   ENTPRELLUNG_EIN_S: 10,         // so lange muss die Lampe an sein -> Störung
   ENTPRELLUNG_AUS_S: 30,         // so lange muss sie aus sein -> Entwarnung
   SENDEVERSUCHE: 20,
   WIEDERHOLUNG_S: 30,            // Pause zwischen zwei Sendeversuchen
-  ANTWORT_TIMEOUT_S: 10,         // HA antwortet in unter 1 s
-  SICHERHEIT_PAUSEN_S: [120, 600] // nur Notfall: nach "Timed out" noch 2 x, dann fertig
+  ANTWORT_TIMEOUT_S: 10,         // HA antwortet normalerweise in unter 1 s
+  MAX_WARTESCHLANGE: 10,
+  TEST_SPERRE_S: 30              // Mindestabstand zwischen zwei Tests
 };
 
 // ---- interner Zustand -------------------------------------------------------
@@ -60,12 +55,10 @@ let stoerungSeit = 0;
 let entprellTimer = null;
 let warteschlange = [];
 let sendetGerade = false;
-let warteTimer = null;           // Pause bis zum nächsten fälligen Versuch
-let MAX_WARTESCHLANGE = 10;
+let warteTimer = null;
 let letzteMeldung = "noch keine";
-let fehlgeschlagen = 0;          // endgültig nicht zugestellte Meldungen
+let nichtZugestellt = 0;
 let letzterTest = -1000;
-// Eindeutige Kennung je Meldung: HA verwirft Wiederholungen mit gleicher ID
 let startKennung = JSON.stringify(Math.floor(Math.random() * 1000000));
 let meldungsZaehler = 0;
 
@@ -79,22 +72,47 @@ function uhrzeit() {
   return t ? t + " Uhr" : "unbekannter Uhrzeit";
 }
 
+function zahl(n) {
+  return JSON.stringify(n);
+}
+
 function haAktiv() {
-  let u = CONFIG.ha_url;
-  return u.indexOf("http") === 0 && u.indexOf("DEINE-") < 0 &&
+  return CONFIG.ha_url.indexOf("http") === 0 && CONFIG.ha_url.indexOf("DEINE-") < 0 &&
          CONFIG.ha_token.length > 20;
 }
 
-// ---- Versand über Home Assistant (Warteschlange + Wiederholung) -------------
-function whatsapp(typ, text) {
+// Macht aus dem KVS-Wert eine saubere Adresse. Die Shelly-Oberfläche speichert
+// ihn teils kodiert ("https%3A%2F%2F..."), beim Kopieren rutschen gern
+// Leerzeichen oder unsichtbare Zeichen mit. Ergebnis: https://domain:port
+function adresseBereinigen(u) {
+  let s = "";
+  let i = 0;
+  while (i < u.length) {
+    let t = u.slice(i, i + 3).toUpperCase();
+    if (t === "%3A") { s += ":"; i += 3; continue; }
+    if (t === "%2F") { s += "/"; i += 3; continue; }
+    if (t === "%20") { i += 3; continue; }
+    let c = u.charCodeAt(i);
+    // nur sichtbare Zeichen, keine Anführungszeichen
+    if (c > 32 && c < 127 && c !== 34 && c !== 39) s += u.charAt(i);
+    i++;
+  }
+  let a = s.indexOf("/api/");
+  if (a > 8) s = s.slice(0, a);
+  while (s.length && s.charAt(s.length - 1) === "/") s = s.slice(0, s.length - 1);
+  return s;
+}
+
+// ---- Versand (Warteschlange + Wiederholung) ---------------------------------
+function melden(typ, text) {
   if (!haAktiv()) {
     print("Zugang fehlt (KVS ha_url / ha_token) – nicht gesendet: " + text);
     return;
   }
-  if (warteschlange.length >= MAX_WARTESCHLANGE) warteschlange.splice(0, 1);  // älteste verwerfen
+  if (warteschlange.length >= CONFIG.MAX_WARTESCHLANGE) warteschlange.splice(0, 1);
   meldungsZaehler++;
-  warteschlange.push({ id: startKennung + "-" + JSON.stringify(meldungsZaehler),
-                       typ: typ, text: text, versuch: 0, timeouts: 0, nichtVor: 0 });
+  warteschlange.push({ id: startKennung + "-" + zahl(meldungsZaehler),
+                       typ: typ, text: text, versuch: 0, nichtVor: 0 });
   naechsteSenden();
 }
 
@@ -106,14 +124,16 @@ function planeNaechste(ms) {
   });
 }
 
-function entfernen(m) {
+function abschliessen(m, ergebnis) {
   for (let i = 0; i < warteschlange.length; i++) {
-    if (warteschlange[i].id === m.id) { warteschlange.splice(i, 1); return; }
+    if (warteschlange[i].id === m.id) { warteschlange.splice(i, 1); break; }
   }
+  letzteMeldung = uhrzeit() + " – " + m.typ + " " + ergebnis;
+  planeNaechste(1000);
 }
 
-// Sendet die erste fällige Meldung. Meldungen in einer Pause (nichtVor in der
-// Zukunft) blockieren neue Meldungen nicht.
+// Sendet die erste fällige Meldung. Meldungen in der Wartepause blockieren
+// neue Meldungen nicht.
 function naechsteSenden() {
   if (sendetGerade || warteschlange.length === 0) return;
   if (warteTimer !== null) { Timer.clear(warteTimer); warteTimer = null; }
@@ -126,11 +146,12 @@ function naechsteSenden() {
     if (frueheste < 0 || n < frueheste) frueheste = n;
   }
   if (m === null) { planeNaechste((frueheste - jetzt) * 1000 + 500); return; }
+
   sendetGerade = true;
   let params = {
     method: "POST",
     url: CONFIG.ha_url + "/api/services/script/turn_on",
-    headers: { "Content-Type": "application/json", "Connection": "close",
+    headers: { "Content-Type": "application/json",
                "Authorization": "Bearer " + CONFIG.ha_token },
     body: JSON.stringify({ entity_id: CONFIG.ha_skript,
                            variables: { id: m.id, typ: m.typ, text: m.text,
@@ -138,47 +159,30 @@ function naechsteSenden() {
     timeout: CONFIG.ANTWORT_TIMEOUT_S
   };
   if (!CONFIG.ha_zertifikat_pruefen) params.ssl_ca = "*";
+
   Shelly.call("HTTP.Request", params, function (res, err, msg) {
     sendetGerade = false;
-    if (res && res.code === 200) {
-      print("An Home Assistant übergeben: " + m.text);
-      letzteMeldung = uhrzeit() + " – " + m.typ + " übergeben";
-      entfernen(m);
-      planeNaechste(1000);
+    let code = (res && res.code) ? res.code : 0;
+
+    if (code === 200) {
+      print("An Home Assistant übergeben: " + m.typ);
+      abschliessen(m, "übergeben");
       return;
     }
-    let txt = (typeof msg === "string") ? msg : "";
-    if (res && (res.code === 401 || res.code === 403)) {
-      print("Token falsch oder ohne Recht (HTTP " + JSON.stringify(res.code) +
-            ") – KVS ha_token prüfen");
-    }
-    // Notfall: "Timed out" sollte mit der REST-API nicht mehr vorkommen.
-    // Falls doch: wenige Sicherheits-Wiederholungen, HA verwirft Doppelte.
-    if (err === -104 || txt.indexOf("Timed out") >= 0) {
-      if (m.timeouts >= CONFIG.SICHERHEIT_PAUSEN_S.length) {
-        print("Timed out – gilt als zugestellt: " + m.typ);
-        letzteMeldung = uhrzeit() + " – " + m.typ + " übergeben (Timeout ignoriert)";
-        entfernen(m);
-        planeNaechste(1000);
-        return;
-      }
-      let pause = CONFIG.SICHERHEIT_PAUSEN_S[m.timeouts];
-      m.timeouts++;
-      m.nichtVor = uptime() + pause;
-      print("Timed out – vermutlich trotzdem angekommen. Sicherheits-Wiederholung in " +
-            JSON.stringify(pause) + " s (" + m.typ + ")");
-      letzteMeldung = uhrzeit() + " – " + m.typ + " gesendet (Timeout, wird geprüft)";
-      planeNaechste(1000);
+    if (code === 401 || code === 403) {
+      // Wiederholen bringt nichts, solange der Token falsch ist
+      print("Token falsch oder ohne Recht (HTTP " + zahl(code) + ") – KVS ha_token prüfen");
+      nichtZugestellt++;
+      abschliessen(m, "FEHLER Token, nicht zugestellt");
       return;
     }
+
     m.versuch++;
-    print("Home Assistant nicht erreichbar (Versuch " + JSON.stringify(m.versuch) + "): " +
-          ((res && res.code) ? "HTTP " + JSON.stringify(res.code) : JSON.stringify(err) + " " + txt));
+    print("Home Assistant nicht erreichbar (Versuch " + zahl(m.versuch) + "): " +
+          (code ? "HTTP " + zahl(code) : zahl(err) + " " + (typeof msg === "string" ? msg : "")));
     if (m.versuch >= CONFIG.SENDEVERSUCHE) {
-      letzteMeldung = uhrzeit() + " – FEHLER, " + m.typ + " nicht zugestellt";
-      fehlgeschlagen++;
-      entfernen(m);
-      planeNaechste(1000);
+      nichtZugestellt++;
+      abschliessen(m, "FEHLER, nicht zugestellt");
       return;
     }
     m.nichtVor = uptime() + CONFIG.WIEDERHOLUNG_S;
@@ -192,8 +196,8 @@ function stoerungBeginnt() {
   stoerungAktiv = true;
   stoerungSeit = uptime();
   print("STÖRUNG erkannt");
-  whatsapp("stoerung", "STÖRUNG an der " + CONFIG.standort + "! Die Alarmlampe leuchtet seit " +
-           uhrzeit() + ". Bitte Anlage prüfen.");
+  melden("stoerung", "STÖRUNG an der " + CONFIG.standort + "! Die Alarmlampe leuchtet seit " +
+         uhrzeit() + ". Bitte Anlage prüfen.");
 }
 
 function stoerungEndet() {
@@ -202,8 +206,8 @@ function stoerungEndet() {
   print("Störung beendet");
   // Entwarnung immer senden: HA setzt damit "Störung aktiv" zurück
   let min = Math.floor((uptime() - stoerungSeit) / 60);
-  whatsapp("entwarnung", "Entwarnung: Die Störung an der " + CONFIG.standort + " ist behoben (" +
-           uhrzeit() + "). Dauer ca. " + JSON.stringify(min) + " min.");
+  melden("entwarnung", "Entwarnung: Die Störung an der " + CONFIG.standort + " ist behoben (" +
+         uhrzeit() + "). Dauer ca. " + zahl(min) + " min.");
 }
 
 function eingangGeaendert(an) {
@@ -216,22 +220,6 @@ function eingangGeaendert(an) {
   });
 }
 
-// ---- Test ------------------------------------------------------------------
-// Gibt false zurück, wenn der letzte Test weniger als TEST_SPERRE_S her ist.
-function testSenden(quelle) {
-  if (uptime() - letzterTest < CONFIG.TEST_SPERRE_S) {
-    print("Test ignoriert (Sperrzeit " + JSON.stringify(CONFIG.TEST_SPERRE_S) + " s)");
-    return false;
-  }
-  letzterTest = uptime();
-  print("Test ausgelöst (" + quelle + ")");
-  whatsapp("test", "Test vom Störmelder (" + CONFIG.standort + ", ausgelöst per " + quelle +
-           ", " + uhrzeit() + "). Die WhatsApp-Benachrichtigung funktioniert. " +
-           "Aktueller Zustand: " + (stoerungAktiv ? "STÖRUNG" : "OK"));
-  return true;
-}
-
-// Alarmeingang (Switch): Zustandsänderungen
 Shelly.addStatusHandler(function (e) {
   if (e.component === CONFIG.eingang && e.delta && typeof e.delta.state === "boolean") {
     eingangGeaendert(e.delta.state);
@@ -240,12 +228,19 @@ Shelly.addStatusHandler(function (e) {
 
 // ---- Browser-Endpunkte -----------------------------------------------------
 HTTPServer.registerEndpoint("test", function (req, res) {
-  let ok = haAktiv() && testSenden("Browser");
   res.code = 200;
-  res.body = !haAktiv() ? "Zugang fehlt (KVS ha_url / ha_token) – nichts gesendet." :
-             (ok ? "Testnachricht wird über Home Assistant gesendet." :
-                   "Test vor Kurzem schon ausgelöst – bitte " +
-                   JSON.stringify(CONFIG.TEST_SPERRE_S) + " s warten.");
+  if (!haAktiv()) {
+    res.body = "Zugang fehlt (KVS ha_url / ha_token) – nichts gesendet.";
+  } else if (uptime() - letzterTest < CONFIG.TEST_SPERRE_S) {
+    res.body = "Test vor Kurzem schon ausgelöst – bitte " + zahl(CONFIG.TEST_SPERRE_S) + " s warten.";
+  } else {
+    letzterTest = uptime();
+    print("Test ausgelöst (Browser)");
+    melden("test", "Test vom Störmelder (" + CONFIG.standort + ", ausgelöst per Browser, " +
+           uhrzeit() + "). Die WhatsApp-Benachrichtigung funktioniert. " +
+           "Aktueller Zustand: " + (stoerungAktiv ? "STÖRUNG" : "OK"));
+    res.body = "Testnachricht wird über Home Assistant gesendet.";
+  }
   res.send();
 });
 
@@ -253,53 +248,31 @@ HTTPServer.registerEndpoint("status", function (req, res) {
   res.code = 200;
   res.headers = [["Content-Type", "application/json"]];
   res.body = JSON.stringify({
+    version: VERSION,
     stoerung: stoerungAktiv,
     eingang_roh: Shelly.getComponentStatus(CONFIG.eingang).state,
     warteschlange: warteschlange.length,
     home_assistant: haAktiv() ? "eingetragen (Token ***)" : "nicht eingetragen",
     letzte_meldung: letzteMeldung,
-    nicht_zugestellt: fehlgeschlagen
+    nicht_zugestellt: nichtZugestellt
   });
   res.send();
 });
 
 // ---- Start -----------------------------------------------------------------
 function starten() {
-  print("Störmelder gestartet – Home Assistant: " + (haAktiv() ? "eingetragen" : "NICHT eingetragen"));
-  if (Shelly.getComponentStatus(CONFIG.eingang).state === true) {
-    eingangGeaendert(true);
-  }
+  print("Störmelder v" + VERSION + " gestartet – Home Assistant: " +
+        (haAktiv() ? CONFIG.ha_url : "NICHT eingetragen"));
+  if (Shelly.getComponentStatus(CONFIG.eingang).state === true) eingangGeaendert(true);
 }
 
 Shelly.call("KVS.Get", { key: "ha_url" }, function (r, err) {
   if (err === 0 && r && typeof r.value === "string" && r.value.length > 0) {
-    let u = r.value;
-    // Shelly-Oberfläche speichert den Wert evtl. kodiert (%3A = ":", %2F = "/")
-    let d = "", i = 0;
-    while (i < u.length) {
-      let t = u.slice(i, i + 3).toUpperCase();
-      if (t === "%3A") { d += ":"; i += 3; }
-      else if (t === "%2F") { d += "/"; i += 3; }
-      else if (t === "%20") { i += 3; }
-      else { d += u.charAt(i); i++; }
-    }
-    u = d;
-    // Leerzeichen, Anführungszeichen und "/" am Ende entfernen (Tippfehler-Schutz)
-    while (u.length && " \"'\n\r\t".indexOf(u.charAt(0)) >= 0) u = u.slice(1);
-    while (u.length && " \"'\n\r\t/".indexOf(u.charAt(u.length - 1)) >= 0) u = u.slice(0, u.length - 1);
-    // unsichtbare Zeichen (z. B. beim Kopieren vom Handy) entfernen
-    let s = "";
-    for (let i = 0; i < u.length; i++) { let c = u.charCodeAt(i); if (c > 32 && c < 127) s += u.charAt(i); }
-    u = s;
-    let a = u.indexOf("/api/");
-    if (a > 8) u = u.slice(0, a);
-    CONFIG.ha_url = u;
-    print("KVS: ha_url übernommen: " + u);
+    CONFIG.ha_url = adresseBereinigen(r.value);
   }
   Shelly.call("KVS.Get", { key: "ha_token" }, function (r2, err2) {
     if (err2 === 0 && r2 && typeof r2.value === "string" && r2.value.length > 0) {
       CONFIG.ha_token = r2.value;
-      print("KVS: ha_token übernommen");
     }
     starten();
   });

@@ -104,8 +104,10 @@ Beispiel aus dem Test am 21.12.2026:
 
    Das Token gehört **nur** in den KVS, nie ins Skript. Der KVS-Wert hat Vorrang vor dem Skript.
 5. **Run on startup** aktivieren und **Start** drücken.
-   Im Log erscheint: `KVS: ha_url übernommen`, `KVS: ha_token übernommen` und
-   `Störmelder gestartet – Home Assistant: eingetragen`.
+   Im Log erscheint: `Störmelder v11 gestartet – Home Assistant: https://…` (mit der eingetragenen
+   Adresse). Steht dort `NICHT eingetragen`, fehlt `ha_url` oder `ha_token`.
+   Hinweis: Die Shelly-Oberfläche speichert die Adresse manchmal verschlüsselt (`https%3A%2F%2F…`).
+   Das Skript korrigiert das ab v11 selbst, ebenso Leerzeichen und einen `/` am Ende.
    Wer später etwas im KVS ändert, stoppt das Skript einmal und startet es neu.
 
 Einstellungen im Skript (`CONFIG`):
@@ -117,14 +119,14 @@ Einstellungen im Skript (`CONFIG`):
 | `SENDEVERSUCHE` | 20 | Versuche, wenn HA nicht erreichbar ist |
 | `WIEDERHOLUNG_S` | 30 | Pause zwischen zwei Versuchen |
 | `ANTWORT_TIMEOUT_S` | 10 | So lange wartet der Shelly auf die Antwort von HA |
-| `SICHERHEIT_PAUSEN_S` | [120, 600] | Nur noch Notfall: Wiederholungen nach „Timed out“ (sollte ab v10 nicht mehr vorkommen) |
 | `ha_skript` | `script.hackschnitzel_shelly_meldung` | Skript in HA, das der Shelly aufruft |
 | `TEST_SPERRE_S` | 30 | Mindestabstand zwischen zwei Tests |
+| `MAX_WARTESCHLANGE` | 10 | so viele Meldungen hält der Shelly höchstens zurück |
 | `ha_zertifikat_pruefen` | true | `false` nur bei selbstsigniertem Zertifikat |
 
 Browser-Adressen am Shelly (Skript-Nummer meist 1):
 
-- `http://<IP>/script/1/status` – Zustand als JSON (`stoerung`, `eingang_roh`, `warteschlange`,
+- `http://<IP>/script/1/status` – Zustand als JSON (`version`, `stoerung`, `eingang_roh`, `warteschlange`,
   `home_assistant`, `letzte_meldung`, `nicht_zugestellt`). Das Token wird dort nie angezeigt.
 - `http://<IP>/script/1/test` – Testnachricht über die ganze Kette **ab dem Shelly**
 
@@ -217,7 +219,7 @@ erreichbar ist. Ob WAHA verbunden ist, überwacht HA mit der zweiten Automation.
 |---|---|
 | Fehlalarme, Störung/Entwarnung im Wechsel | Neutralleiter statt Phase an SW1 → siehe [Schaltplan](#3-schaltplan) |
 | Shelly-Log: `-104: Timed out`, obwohl die Meldung ankommt | **Gelöst ab v10.** Ursache: Der Webhook antwortet mit einer leeren Antwort (`Content-Length: 0`). Damit kommt der Shelly nicht klar (Firmware 1.2.2 und 1.3.3) und meldet nach Ablauf der Wartezeit „Timed out“. v10 ruft stattdessen ein Skript über die HA-Schnittstelle auf – dort antwortet HA mit Inhalt, und der Fehler tritt nicht mehr auf. Wer noch v9 nutzt: dort wird nach „Timed out“ nur noch zweimal wiederholt. |
-| Shelly-Log: `Token falsch oder ohne Recht (HTTP 401)` | `ha_token` im KVS fehlt, ist falsch oder wurde gelöscht → neues Token anlegen (5.1), eintragen, Skript neu starten. |
+| Shelly-Log: `Token falsch oder ohne Recht (HTTP 401)` | `ha_token` im KVS fehlt, ist falsch oder wurde gelöscht → neues Token anlegen (5.1), eintragen, Skript neu starten. Ab v11 wird die Meldung dann nicht wiederholt, sondern gleich als „nicht zugestellt“ gezählt. |
 | Shelly-Log: `HTTP 400` oder `HTTP 404` | Skript `script.hackschnitzel_shelly_meldung` fehlt in HA oder hat eine andere ID (5.4). |
 | Shelly-Log: `Zugang fehlt (KVS ha_url / ha_token)` | Einer der beiden KVS-Einträge fehlt (4.). |
 | Meldung kommt gar nicht an, Log zeigt Timeout | Internet am Heizungsstandort/zu Hause, Portfreigabe, Domain/Zertifikat prüfen. `curl -H "Authorization: Bearer <token>" https://<domain>:<port>/api/` sollte `{"message":"API running."}` liefern. |
@@ -248,7 +250,7 @@ Meldung und warum sie gesendet oder verworfen wurde.
 ## 9. Dateien im Repo
 
 ```
-shelly/stoermelder_shelly_i4_gen3.js        Shelly-Skript v10 (Vorlage, Zugang per KVS ha_url/ha_token)
+shelly/stoermelder_shelly_i4_gen3.js        Shelly-Skript v11 (Vorlage, Zugang per KVS ha_url/ha_token)
 homeassistant/rest_command_waha.yaml        WAHA sendText + Session-Status
 homeassistant/script_hackschnitzel_shelly_meldung.yaml   Skript, das der Shelly aufruft (ab v10)
 homeassistant/automation_stoermelder_webhook.yaml

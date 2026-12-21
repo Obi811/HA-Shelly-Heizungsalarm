@@ -4,6 +4,7 @@
 
 | Version | Datum | Änderung |
 |---|---|---|
+| v11 | 21.12.2026 | Aufgeräumt, gleiche Funktion: Notfall-Sonderbehandlung für „Timed out“ entfernt (kommt mit v10 nicht mehr vor; ein Timeout wird jetzt wie jeder Verbindungsfehler wiederholt, HA verwirft Doppelte). Adresse aus dem KVS wird bereinigt (verschlüsselte Form `%3A%2F` von der Shelly-Oberfläche, Leerzeichen, unsichtbare Zeichen, `/` am Ende). Bei HTTP 401/403 kein sinnloses Wiederholen mehr. Version im Log und in `/status`. Live getestet am 21.12.2026 (Test, Störung, Entwarnung). |
 | v10 | 21.12.2026 | Versand über die HA-Schnittstelle statt über den Webhook: Der Shelly startet `script.hackschnitzel_shelly_meldung` mit dem Token eines eigenen Benutzers ohne Admin-Rechte. Neue KVS-Schlüssel `ha_url` und `ha_token` (statt `ha_webhook_url`). **Das „-104: Timed out“ ist damit gelöst** – Ursache war die leere Antwort des Webhooks. Bei HTTP 401/403 Hinweis im Log. |
 | v9 | 21.12.2026 | „Timed out“ wird gesondert behandelt: nur noch 2 Sicherheits-Wiederholungen (nach 2 und 10 min), dann gilt die Meldung als zugestellt. Antwort-Timeout 10 s. Wartende Meldungen blockieren neue nicht (Störung geht sofort raus). Echte Verbindungsfehler wie bisher 20 × 30 s. Firmware 1.3.3 behebt den Shelly-Fehler nicht. |
 | v8 | 21.12.2026 | Senden per `HTTP.Request` mit Header `Connection: close`, Timeout 20 s. Sollte das falsche „-104: Timed out“ beheben – **im Test am 21.12.2026 nicht behoben**, der Shelly wiederholt weiterhin (HA verwirft die Wiederholungen). |
