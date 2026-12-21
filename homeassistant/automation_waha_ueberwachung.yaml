@@ -1,0 +1,94 @@
+# WhatsApp-(WAHA-)Verbindung überwachen und Betreuer benachrichtigen.
+# Voraussetzungen:
+#   - rest_command.waha_session_status aus rest_command_waha.yaml (rest_command.reload genügt)
+#   - Helfer input_boolean.whatsapp_waha_verbunden ("WhatsApp (WAHA) verbunden")
+# Zwei Automationen – jeweils einzeln im YAML-Editor anlegen.
+
+# --- 1) Status alle 5 Minuten abfragen ---
+alias: WhatsApp (WAHA) – Verbindung prüfen
+mode: single
+max_exceeded: silent
+triggers:
+  - trigger: time_pattern
+    minutes: /5
+  - trigger: homeassistant
+    event: start
+actions:
+  - action: rest_command.waha_session_status
+    response_variable: waha
+    continue_on_error: true
+  - if:
+      - "{{ waha is defined and waha.status == 200 and waha.content is mapping and waha.content.status == 'WORKING' }}"
+    then:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.whatsapp_waha_verbunden
+    else:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.whatsapp_waha_verbunden
+
+---
+# --- 2) Betreuer benachrichtigen ---
+alias: WhatsApp (WAHA) – Betreuer benachrichtigen bei Verbindungsverlust
+mode: queued
+triggers:
+  - trigger: state
+    entity_id: input_boolean.whatsapp_waha_verbunden
+    from: "on"
+    to: "off"
+    for:
+      minutes: 10
+    id: getrennt
+  - trigger: time
+    at: "18:00:00"
+    id: erinnerung
+  - trigger: state
+    entity_id: input_boolean.whatsapp_waha_verbunden
+    from: "off"
+    to: "on"
+    id: wieder_da
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: [getrennt, erinnerung]
+          - condition: state
+            entity_id: input_boolean.whatsapp_waha_verbunden
+            state: "off"
+            for:
+              minutes: 10
+        sequence:
+          - action: notify.mobile_app_DEIN_HANDY
+            continue_on_error: true
+            data:
+              title: ⚠️ WhatsApp (WAHA) getrennt
+              message: >-
+                Die WhatsApp-Verbindung für die Heizungs-Störmeldungen ist weg. Störungen der
+                Hackschnitzelheizung kommen gerade NICHT per WhatsApp an. Bitte in HA → WAHA den
+                QR-Code neu scannen (WhatsApp → Verknüpfte Geräte).
+              data:
+                url: /hassio/ingress/f245669a_waha
+                push:
+                  interruption-level: time-sensitive
+          - action: persistent_notification.create
+            data:
+              notification_id: waha_verbindung
+              title: ⚠️ WhatsApp (WAHA) getrennt
+              message: >-
+                Die WhatsApp-Verbindung für die Heizungs-Störmeldungen ist weg. Bitte in der
+                Seitenleiste unter **WAHA** den QR-Code neu scannen.
+      - conditions:
+          - condition: trigger
+            id: wieder_da
+          # nur melden, wenn vorher wirklich eine Trennungsmeldung rausging (> 10 min aus)
+          - "{{ now() - trigger.from_state.last_changed > timedelta(minutes=10) }}"
+        sequence:
+          - action: persistent_notification.dismiss
+            data:
+              notification_id: waha_verbindung
+          - action: notify.mobile_app_DEIN_HANDY
+            continue_on_error: true
+            data:
+              title: ✅ WhatsApp (WAHA) wieder verbunden
+              message: Die Heizungs-Störmeldungen gehen wieder per WhatsApp raus.

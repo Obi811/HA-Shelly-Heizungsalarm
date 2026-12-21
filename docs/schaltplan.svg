@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="640" viewBox="0 0 1000 640" font-family="Arial, Helvetica, sans-serif">
+  <style>
+    .t{font-size:15px;fill:#222}
+    .s{font-size:12.5px;fill:#444}
+    .h{font-size:20px;font-weight:bold;fill:#111}
+    .L{stroke:#8B4513;stroke-width:3;fill:none}
+    .LA{stroke:#d62728;stroke-width:3;fill:none}
+    .N{stroke:#1f77b4;stroke-width:3;fill:none}
+    .box{fill:#f7f7f7;stroke:#333;stroke-width:2}
+    .dot{stroke:none}
+  </style>
+  <rect width="1000" height="640" fill="#fff"/>
+  <text x="30" y="38" class="h">Anschlussplan Störmelder – Shelly i4 Gen3 an der Heizungssteuerung</text>
+  <text x="30" y="60" class="s">Alle Leitungen führen 230 V. Arbeiten nur spannungsfrei und durch eine Elektrofachkraft.</text>
+
+  <!-- Netz -->
+  <text x="30" y="118" class="t" font-weight="bold">L</text>
+  <text x="30" y="548" class="t" font-weight="bold">N</text>
+  <line x1="50" y1="113" x2="130" y2="113" class="L"/>
+  <!-- Sicherung -->
+  <rect x="130" y="103" width="60" height="20" fill="#fff" stroke="#333" stroke-width="2"/>
+  <text x="125" y="96" class="s">vorhandene Absicherung</text>
+  <line x1="190" y1="113" x2="880" y2="113" class="L"/>
+  <line x1="50" y1="543" x2="880" y2="543" class="N"/>
+
+  <!-- Steuerung -->
+  <rect x="230" y="150" width="250" height="300" rx="8" class="box"/>
+  <text x="315" y="175" class="t" font-weight="bold">Heizungssteuerung</text>
+  <text x="315" y="195" class="s">(Hackschnitzelheizung)</text>
+  <circle cx="300" cy="113" r="5" fill="#8B4513" class="dot"/>
+  <line x1="300" y1="113" x2="300" y2="250" class="L"/>
+  <!-- Kontakt -->
+  <line x1="300" y1="250" x2="330" y2="300" stroke="#333" stroke-width="3"/>
+  <line x1="300" y1="310" x2="300" y2="360" class="LA"/>
+  <text x="340" y="285" class="s">Alarmkontakt</text>
+  <text x="340" y="302" class="s">(schließt bei Störung)</text>
+  <line x1="300" y1="360" x2="300" y2="400" class="LA"/>
+  <text x="310" y="395" class="s" fill="#d62728">geschaltete Phase</text>
+  <text x="310" y="411" class="s" fill="#d62728">„L Alarm“</text>
+
+  <!-- Lampe -->
+  <line x1="300" y1="400" x2="300" y2="470" class="LA"/>
+  <circle cx="300" cy="490" r="20" fill="#fff8d0" stroke="#333" stroke-width="2"/>
+  <line x1="286" y1="476" x2="314" y2="504" stroke="#333" stroke-width="2"/>
+  <line x1="314" y1="476" x2="286" y2="504" stroke="#333" stroke-width="2"/>
+  <text x="330" y="487" class="t">H1 Alarmlampe</text>
+  <text x="330" y="505" class="s">(vorhanden)</text>
+  <line x1="300" y1="510" x2="300" y2="543" class="N"/>
+  <circle cx="300" cy="543" r="5" fill="#1f77b4" class="dot"/>
+
+  <!-- Abgriff L Alarm zum Shelly -->
+  <circle cx="300" cy="430" r="5" fill="#d62728" class="dot"/>
+  <polyline points="300,430 520,430 520,350 600,350" class="LA"/>
+
+  <!-- Shelly -->
+  <rect x="600" y="230" width="300" height="230" rx="10" fill="#e9e9e9" stroke="#333" stroke-width="2"/>
+  <text x="660" y="420" class="h">Shelly i4 Gen3</text>
+  <text x="660" y="442" class="s">Skript „Störmelder“ v8</text>
+  <!-- Klemmen -->
+  <g class="t">
+    <rect x="612" y="300" width="276" height="34" fill="#fff" stroke="#333"/>
+    <circle cx="632" cy="317" r="10" fill="#fff" stroke="#333"/>
+    <circle cx="671" cy="317" r="10" fill="#fff" stroke="#333"/>
+    <circle cx="710" cy="317" r="10" fill="#fff" stroke="#333"/>
+    <circle cx="749" cy="317" r="10" fill="#fff" stroke="#333"/>
+    <circle cx="788" cy="317" r="10" fill="#fff" stroke="#333"/>
+    <circle cx="827" cy="317" r="10" fill="#fff" stroke="#333"/>
+    <circle cx="866" cy="317" r="10" fill="#fff" stroke="#333"/>
+    <text x="616" y="358" class="s">SW4</text>
+    <text x="655" y="358" class="s">SW3</text>
+    <text x="694" y="358" class="s">SW2</text>
+    <text x="734" y="358" class="s" font-weight="bold">SW1</text>
+    <text x="784" y="358" class="s">L</text>
+    <text x="823" y="358" class="s">L</text>
+    <text x="861" y="358" class="s">N</text>
+  </g>
+  <text x="620" y="385" class="s">SW2–SW4 frei</text>
+  <text x="776" y="385" class="s">L–L intern gebrückt</text>
+  <!-- SW1 Leitung -->
+  <polyline points="600,350 600,270 749,270 749,307" class="LA"/>
+  <!-- L -->
+  <circle cx="827" cy="113" r="5" fill="#8B4513" class="dot"/>
+  <line x1="827" y1="113" x2="827" y2="307" class="L"/>
+  <!-- N -->
+  <circle cx="866" cy="543" r="5" fill="#1f77b4" class="dot"/>
+  <polyline points="866,543 866,500 940,500 940,200 866,200 866,307" class="N"/>
+
+  <!-- Legende -->
+  <g transform="translate(30,585)">
+    <line x1="0" y1="0" x2="40" y2="0" class="L"/><text x="48" y="5" class="s">L (Phase, Dauerstrom)</text>
+    <line x1="220" y1="0" x2="260" y2="0" class="LA"/><text x="268" y="5" class="s">L Alarm (nur bei Störung 230 V)</text>
+    <line x1="500" y1="0" x2="540" y2="0" class="N"/><text x="548" y="5" class="s">N (Neutralleiter)</text>
+  </g>
+  <text x="30" y="620" class="s" font-weight="bold" fill="#d62728">Wichtig: SW1 nur an die geschaltete Phase derselben Phase wie L am Shelly – niemals den Neutralleiter an SW1 (sonst Fehlalarme).</text>
+</svg>

@@ -1,0 +1,29 @@
+# Skript in HA: script.whatsapp_testnachricht_heizung
+# Schickt eine Testnachricht an die WhatsApp-Gruppe (über WAHA).
+# Benötigt rest_command.waha_text_senden (siehe rest_command_waha.yaml).
+alias: WhatsApp Testnachricht Heizung senden
+icon: mdi:whatsapp
+mode: single
+sequence:
+  - action: rest_command.waha_text_senden
+    data:
+      chat_id: "GRUPPEN-ID@g.us"
+      text: >-
+        *ℹ️ Test Störmelder*
+
+        Testnachricht aus Home Assistant – die Verbindung zu WhatsApp funktioniert.
+        ({{ now().strftime('%d.%m.%Y %H:%M') }})
+
+# Dashboard-Karte (Dashboard "Zuhause", Bereich "🔥 Hackschnitzel Störmelder"):
+# - type: button
+#   entity: script.whatsapp_testnachricht_heizung
+#   name: WhatsApp-Testnachricht senden
+#   icon: mdi:whatsapp
+#   show_state: false
+#   tap_action:
+#     action: perform-action
+#     perform_action: script.turn_on
+#     target:
+#       entity_id: script.whatsapp_testnachricht_heizung
+#     confirmation:
+#       text: Testnachricht an die WhatsApp-Gruppe senden?

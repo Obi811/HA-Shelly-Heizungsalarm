@@ -1,0 +1,407 @@
+# =============================================================================
+#  Störmelder für Hackschnitzelheizung  –  ESPHome-Konfiguration (empfohlen)
+# =============================================================================
+#
+#  Funktion:
+#    - Die Alarmlampe der Heizung schaltet ein Koppelrelais. Dessen
+#      potentialfreier Arbeitskontakt (Schließer) liegt zwischen GPIO27 und GND.
+#    - Kontakt geschlossen  -> GPIO = LOW  -> "Störung"
+#    - Kontakt offen        -> GPIO = HIGH (Pull-up) -> "alles in Ordnung"
+#    - Bei Störung wird eine WhatsApp-Nachricht über CallMeBot gesendet,
+#      solange die Störung besteht gibt es eine Erinnerung (Standard: 60 min),
+#      und optional eine Entwarnung, wenn die Lampe wieder aus ist.
+#
+#  Zugangsdaten stehen in secrets.yaml (NICHT in diese Datei schreiben!).
+#
+#  Prüfen:      esphome config hackschnitzel-alarm.yaml
+#  Kompilieren: esphome compile hackschnitzel-alarm.yaml
+#  Flashen:     esphome run hackschnitzel-alarm.yaml   (1. Mal per USB, danach OTA)
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+#  Anpassbare Werte – hier zentral einstellen
+# -----------------------------------------------------------------------------
+substitutions:
+  geraetename: hackschnitzel-alarm          # Hostname im Netz (nur a-z, 0-9, -)
+  anzeigename: "Hackschnitzel Störmelder"   # Anzeigename (Webseite / Home Assistant)
+  standort: "Hackschnitzelheizung"          # erscheint im Text der WhatsApp-Nachricht
+
+  stoerung_pin: GPIO27        # Eingang für den Relaiskontakt (kein Strapping-Pin!)
+  status_led_pin: GPIO2       # Onboard-LED der meisten ESP32-DevKits
+
+  entprellung_ein: 10s        # so lange muss der Kontakt geschlossen sein -> Störung
+  entprellung_aus: 30s        # so lange muss er offen sein -> Störung vorbei
+  erinnerung_intervall: 60min # Erinnerung, solange die Störung ansteht
+
+  # Zugangsdaten aus secrets.yaml übernehmen, damit sie in Lambdas nutzbar sind
+  callmebot_phone: !secret callmebot_phone
+  callmebot_apikey: !secret callmebot_apikey
+
+# -----------------------------------------------------------------------------
+#  Grundeinstellungen
+# -----------------------------------------------------------------------------
+esphome:
+  name: ${geraetename}
+  friendly_name: ${anzeigename}
+  comment: "Meldet Störungen der Hackschnitzelheizung per WhatsApp (CallMeBot)"
+  # Kleine Hilfsfunktion (Zeitstempel als Text) aus eigener Datei einbinden
+  includes:
+    - stoermelder_helfer.h
+  on_boot:
+    # Läuft ganz zum Schluss des Starts. Falls die Heizung schon beim Einschalten
+    # des ESP32 auf Störung steht, wird das hier sicher erkannt und gemeldet.
+    priority: -100
+    then:
+      - delay: 20s   # Entprellzeit + WLAN-Verbindung abwarten
+      - if:
+          condition:
+            and:
+              - binary_sensor.is_on: stoerung
+              - lambda: 'return !id(stoerung_gemeldet);'
+          then:
+            - script.execute: stoerung_beginnt
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf   # Standard-Framework von ESPHome, inkl. TLS-Zertifikatsbündel
+
+# Protokollausgabe (USB-Seriell und Webseite/Home Assistant)
+logger:
+  level: INFO
+
+# -----------------------------------------------------------------------------
+#  Netzwerk
+# -----------------------------------------------------------------------------
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  # Fällt das WLAN aus, versucht ESPHome automatisch neu zu verbinden.
+  # Klappt das länger nicht, startet ein Notfall-Hotspot zur Neukonfiguration:
+  ap:
+    ssid: "${geraetename}-setup"
+    password: !secret fallback_ap_password
+  # Wenn 15 min kein WLAN: Neustart (hilft bei "hängendem" Funkmodul)
+  reboot_timeout: 15min
+
+# Webformular im Notfall-Hotspot zum Eintragen neuer WLAN-Daten
+captive_portal:
+
+# Over-the-Air-Updates (nach dem ersten USB-Flashen geht alles per WLAN)
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+# Optionale Anbindung an Home Assistant (verschlüsselt).
+# reboot_timeout: 0s -> der ESP startet NICHT neu, wenn kein Home Assistant
+# verbunden ist (wichtig für den Betrieb ohne Home Assistant!).
+api:
+  encryption:
+    key: !secret api_encryption_key
+  reboot_timeout: 0s
+
+# Kleine Statusseite im Browser: http://hackschnitzel-alarm.local
+# Dort sieht man den Zustand und kann Test-Button/Schalter bedienen.
+web_server:
+  port: 80
+  version: 3
+  auth:
+    username: admin
+    password: !secret web_password
+
+# Uhrzeit aus dem Internet – nur für den Zeitstempel in den Nachrichten
+time:
+  - platform: sntp
+    id: uhrzeit
+    timezone: Europe/Berlin
+
+# HTTP-Client für den Aufruf der CallMeBot-API (HTTPS)
+http_request:
+  id: http_client
+  useragent: esphome/hackschnitzel-alarm
+  timeout: 15s
+  verify_ssl: true   # Zertifikat von api.callmebot.com wird geprüft
+
+# Blinkt bei WLAN-/Verbindungsproblemen, leuchtet dauerhaft bei Fehlern
+status_led:
+  pin: ${status_led_pin}
+
+# -----------------------------------------------------------------------------
+#  Interne Variablen
+# -----------------------------------------------------------------------------
+globals:
+  # Wurde die aktuelle Störung bereits gemeldet? (verhindert Doppelmeldungen)
+  - id: stoerung_gemeldet
+    type: bool
+    initial_value: "false"
+  # Ergebnis des letzten Sendeversuchs
+  - id: senden_ok
+    type: bool
+    initial_value: "false"
+  # Anzahl bereits gesendeter Erinnerungen zur aktuellen Störung
+  - id: erinnerung_zaehler
+    type: int
+    initial_value: "0"
+  # Zeitpunkt (millis) des Störungsbeginns, für die Dauer in der Entwarnung
+  - id: stoerung_seit_ms
+    type: uint32_t
+    initial_value: "0"
+
+# -----------------------------------------------------------------------------
+#  Eingang: Störmeldekontakt
+# -----------------------------------------------------------------------------
+binary_sensor:
+  - platform: gpio
+    id: stoerung
+    name: "Störung Heizung"
+    device_class: problem
+    pin:
+      number: ${stoerung_pin}
+      mode:
+        input: true
+        pullup: true     # interner Pull-up; bei langen Leitungen extern 10 kΩ ergänzen
+      inverted: true     # Kontakt schließt gegen GND -> LOW bedeutet "Störung"
+    filters:
+      # Entprellung: kurzes Flackern der Alarmlampe / Relaisprellen ignorieren
+      - delayed_on: ${entprellung_ein}
+      - delayed_off: ${entprellung_aus}
+    on_press:
+      - script.execute: stoerung_beginnt
+    on_release:
+      - script.execute: stoerung_endet
+
+  # Verbindungsstatus zu Home Assistant / Gerät online (nur Anzeige)
+  - platform: status
+    name: "Status"
+
+# -----------------------------------------------------------------------------
+#  Anzeige-Sensoren (Webseite / Home Assistant)
+# -----------------------------------------------------------------------------
+sensor:
+  - platform: wifi_signal
+    name: "WLAN-Signal"
+    update_interval: 60s
+  - platform: uptime
+    name: "Laufzeit"
+    update_interval: 60s
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: "IP-Adresse"
+    ssid:
+      name: "WLAN-Netz"
+  - platform: version
+    name: "ESPHome-Version"
+  # Zeigt an, wann und mit welchem Ergebnis zuletzt gesendet wurde
+  - platform: template
+    id: letzte_meldung
+    name: "Letzte Meldung"
+    icon: mdi:whatsapp
+
+# -----------------------------------------------------------------------------
+#  Schalter (Einstellungen bleiben nach Neustart erhalten)
+# -----------------------------------------------------------------------------
+switch:
+  - platform: template
+    id: entwarnung_aktiv
+    name: "Entwarnung senden"
+    icon: mdi:check-circle-outline
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+  - platform: template
+    id: erinnerung_aktiv
+    name: "Erinnerung senden"
+    icon: mdi:bell-ring-outline
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+
+# -----------------------------------------------------------------------------
+#  CallMeBot-Zugangsdaten – auf der Statusseite änderbar
+# -----------------------------------------------------------------------------
+#  Startwerte kommen aus secrets.yaml. Änderungen über die Webseite werden im
+#  Flash gespeichert und bleiben auch nach Neustart/Stromausfall erhalten.
+#  Danach einfach "Testnachricht senden" drücken.
+text:
+  - platform: template
+    id: cmb_telefon
+    name: "CallMeBot Telefonnummer"
+    icon: mdi:phone
+    mode: text
+    optimistic: true
+    restore_value: true
+    initial_value: "${callmebot_phone}"
+    min_length: 0
+    max_length: 20
+    entity_category: config
+  - platform: template
+    id: cmb_apikey
+    name: "CallMeBot API-Key"
+    icon: mdi:key
+    mode: password
+    optimistic: true
+    restore_value: true
+    initial_value: "${callmebot_apikey}"
+    min_length: 0
+    max_length: 20
+    entity_category: config
+
+# -----------------------------------------------------------------------------
+#  Tasten
+# -----------------------------------------------------------------------------
+button:
+  # Sendet eine Testnachricht – zum Prüfen von WLAN und CallMeBot
+  - platform: template
+    name: "Testnachricht senden"
+    icon: mdi:message-check-outline
+    on_press:
+      - script.execute:
+          id: whatsapp_senden
+          nachricht: !lambda |-
+            return std::string("🧪 Test vom ${anzeigename} (${standort}). Die WhatsApp-Benachrichtigung funktioniert. Aktueller Zustand: ")
+                   + (id(stoerung).state ? "STÖRUNG" : "OK");
+  - platform: restart
+    name: "Neustart"
+
+# -----------------------------------------------------------------------------
+#  Abläufe (Skripte)
+# -----------------------------------------------------------------------------
+script:
+  # ---- Störung erkannt ------------------------------------------------------
+  - id: stoerung_beginnt
+    mode: single
+    then:
+      - if:
+          condition:
+            lambda: 'return id(stoerung_gemeldet);'
+          then:
+            - logger.log: "Störung bereits gemeldet – keine Doppelmeldung."
+          else:
+            - lambda: |-
+                id(stoerung_gemeldet) = true;
+                id(erinnerung_zaehler) = 0;
+                id(stoerung_seit_ms) = millis();
+            - logger.log:
+                level: WARN
+                format: "STÖRUNG erkannt – sende WhatsApp-Nachricht."
+            - script.execute:
+                id: whatsapp_senden
+                nachricht: !lambda |-
+                  return "🔥 STÖRUNG an der ${standort}! Die Alarmlampe leuchtet seit "
+                         + zeitstempel(id(uhrzeit).now()) + ". Bitte Anlage prüfen.";
+            - script.execute: erinnerung_schleife
+
+  # ---- Störung vorbei -------------------------------------------------------
+  - id: stoerung_endet
+    mode: single
+    then:
+      - script.stop: erinnerung_schleife
+      - if:
+          condition:
+            and:
+              - lambda: 'return id(stoerung_gemeldet);'
+              - switch.is_on: entwarnung_aktiv
+          then:
+            - script.execute:
+                id: whatsapp_senden
+                nachricht: !lambda |-
+                  uint32_t minuten = (millis() - id(stoerung_seit_ms)) / 60000UL;
+                  return "✅ Entwarnung: Die Störung an der ${standort} ist behoben ("
+                         + zeitstempel(id(uhrzeit).now()) + "). Dauer ca. "
+                         + to_string(minuten) + " min.";
+      - lambda: 'id(stoerung_gemeldet) = false;'
+      - logger.log: "Störung beendet."
+
+  # ---- Erinnerung, solange die Störung besteht ------------------------------
+  - id: erinnerung_schleife
+    mode: restart
+    then:
+      - while:
+          condition:
+            binary_sensor.is_on: stoerung
+          then:
+            - delay: ${erinnerung_intervall}
+            - if:
+                condition:
+                  and:
+                    - binary_sensor.is_on: stoerung
+                    - switch.is_on: erinnerung_aktiv
+                then:
+                  - lambda: 'id(erinnerung_zaehler) += 1;'
+                  - script.execute:
+                      id: whatsapp_senden
+                      nachricht: !lambda |-
+                        uint32_t minuten = (millis() - id(stoerung_seit_ms)) / 60000UL;
+                        return "⏰ Erinnerung " + to_string(id(erinnerung_zaehler))
+                               + ": Die Störung an der ${standort} besteht weiterhin (seit ca. "
+                               + to_string(minuten) + " min).";
+
+  # ---- WhatsApp-Nachricht über CallMeBot senden -----------------------------
+  # mode: queued -> mehrere Meldungen kurz hintereinander gehen nicht verloren,
+  # sie werden nacheinander abgearbeitet.
+  - id: whatsapp_senden
+    mode: queued
+    max_runs: 5
+    parameters:
+      nachricht: string
+    then:
+      # Ohne WLAN kein Versand – bis zu 5 min auf die Verbindung warten
+      - wait_until:
+          condition:
+            wifi.connected:
+          timeout: 5min
+      - lambda: 'id(senden_ok) = false;'
+      # Bis zu 3 Versuche, falls CallMeBot gerade nicht erreichbar ist
+      - repeat:
+          count: 3
+          then:
+            - if:
+                condition:
+                  lambda: 'return !id(senden_ok);'
+                then:
+                  - http_request.get:
+                      url: !lambda |-
+                        // Text für die URL kodieren (Leerzeichen, Umlaute, Emojis, "+" ...)
+                        auto kodieren = [](const std::string &s) {
+                          std::string out;
+                          char buf[4];
+                          for (unsigned char c : s) {
+                            if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') {
+                              out += (char) c;
+                            } else {
+                              snprintf(buf, sizeof(buf), "%%%02X", c);
+                              out += buf;
+                            }
+                          }
+                          return out;
+                        };
+                        return std::string("https://api.callmebot.com/whatsapp.php?phone=")
+                               + kodieren(id(cmb_telefon).state)
+                               + "&apikey=" + kodieren(id(cmb_apikey).state)
+                               + "&text=" + kodieren(nachricht);
+                      on_response:
+                        then:
+                          - lambda: |-
+                              if (response->status_code == 200) {
+                                id(senden_ok) = true;
+                                ESP_LOGI("whatsapp", "Nachricht gesendet (HTTP 200).");
+                              } else {
+                                ESP_LOGW("whatsapp", "CallMeBot antwortet mit HTTP %d", response->status_code);
+                              }
+                      on_error:
+                        then:
+                          - logger.log:
+                              level: WARN
+                              format: "Senden fehlgeschlagen (keine Verbindung zu CallMeBot)."
+                  - if:
+                      condition:
+                        lambda: 'return !id(senden_ok);'
+                      then:
+                        - delay: 20s   # kurz warten vor dem nächsten Versuch
+      # Ergebnis für die Anzeige festhalten
+      - text_sensor.template.publish:
+          id: letzte_meldung
+          state: !lambda |-
+            return zeitstempel(id(uhrzeit).now()) + (id(senden_ok) ? " – gesendet" : " – FEHLER beim Senden");
