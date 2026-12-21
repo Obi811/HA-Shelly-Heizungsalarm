@@ -6,8 +6,12 @@ sie über **WAHA** in eine **WhatsApp-Gruppe**. Geht die Lampe wieder aus, kommt
 
 Die Heizung steht in einem anderen Haus mit eigenem Internetanschluss als Home Assistant.
 Der Shelly erreicht Home Assistant deshalb über das Internet (HTTPS).
-Ab Version 10 ruft er dafür ein kleines Skript in Home Assistant auf und meldet sich mit dem
+Er ruft dafür ein kleines Skript in Home Assistant auf und meldet sich mit dem
 Zugangsschlüssel (Token) eines eigenen Benutzers **ohne Admin-Rechte** an.
+
+> ✅ **Stand: fertig und im Einsatz** (Shelly-Skript **v11**, seit 21.12.2026).
+> Abschlusstest am 21.12.2026 mit Brücke an SW1: Störung und Entwarnung kamen je **genau einmal**
+> in der Gruppe an. Home Assistant hat jeweils in unter einer Sekunde geantwortet, kein „Timed out“ mehr.
 
 ![Systemübersicht](docs/systemuebersicht.svg)
 
@@ -24,6 +28,7 @@ Zugangsschlüssel (Token) eines eigenen Benutzers **ohne Admin-Rechte** an.
 7. [Fehlersuche](#7-fehlersuche)
 8. [Sicherheit und Grenzen](#8-sicherheit-und-grenzen)
 9. [Dateien im Repo](#9-dateien-im-repo)
+10. [Entstehung: Warum Skript + Token statt Webhook?](#10-entstehung-warum-skript--token-statt-webhook)
 
 ---
 
@@ -194,7 +199,7 @@ Jeweils: Einstellungen → Automationen (bzw. Skripte) → Neu → ⋮ → „In
 **Webhook als Reserve:** Der Webhook-Auslöser bleibt in der Automation. Ältere Shelly-Skripte
 (bis v9) funktionieren damit weiter, und man kann die Kette ohne Token testen. Die Webhook-ID muss
 lang und zufällig sein – sie wirkt wie ein Passwort. `local_only: false` ist nötig, weil der
-Shelly von außen kommt. Wer nur noch v10 nutzt, kann den Webhook-Auslöser löschen.
+Shelly von außen kommt. Wer nur noch v10 oder neuer nutzt, kann den Webhook-Auslöser löschen.
 
 **Hinweis:** Home Assistant meldet dem Shelly „angekommen“, sobald das Skript gestartet ist –
 auch wenn WAHA klemmt. Die Wiederholung im Shelly greift also nur, wenn HA selbst nicht
@@ -261,3 +266,28 @@ docs/systemuebersicht.svg / .png            Weg einer Meldung
 archiv/                                     frühere ESP32-Varianten (nicht im Einsatz)
 CHANGELOG.md                                Versionsverlauf
 ```
+
+---
+
+## 10. Entstehung: Warum Skript + Token statt Webhook?
+
+Bis Version 9 hat der Shelly einen **Webhook** in Home Assistant aufgerufen. Die Meldungen kamen an,
+aber der Shelly meldete fast jedes Mal `-104: Timed out` und schickte die Meldung erneut.
+Home Assistant hat die Wiederholungen zwar verworfen (Meldungs-ID), sauber war das aber nicht.
+
+**Ursache (nachgewiesen):** Ein Webhook antwortet immer mit einer **leeren Antwort**
+(`Content-Length: 0`). Mit einer leeren Antwort kommt der HTTP-Teil des Shelly nicht klar
+(Firmware 1.2.2 und 1.3.3): Er wartet, bis die Zeit abläuft, und meldet dann „Timed out“.
+Andere Header (`Connection: close`, v8) und eine neuere Firmware haben nichts geändert.
+
+**Lösung (ab v10):** Der Shelly startet über die HA-Schnittstelle (`/api/services/script/turn_on`)
+das Skript `script.hackschnitzel_shelly_meldung`. Dort antwortet Home Assistant **mit Inhalt** –
+der Shelly bekommt sofort ein „OK“ (HTTP 200). Dafür braucht der Shelly ein Token; damit nicht der
+eigene Admin-Zugang im Shelly liegt, gibt es einen eigenen Benutzer **ohne Admin-Rechte**.
+
+**Stolperfalle beim Einrichten:** Die Shelly-Oberfläche hat die Adresse im KVS verschlüsselt
+gespeichert (`https%3A%2F%2F…`), der Shelly meldete daraufhin „Host not found“.
+Seit v11 bereinigt das Skript die Adresse selbst.
+
+Die Webhook-Variante bleibt als Reserve in der Automation. Den ganzen Verlauf zeigt das
+[CHANGELOG](CHANGELOG.md).
