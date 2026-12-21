@@ -1,0 +1,11 @@
+# fertiges Shelly-Skript mit geheimem Webhook-Link
+shelly/*_FERTIG.js
+*_FERTIG.*
+
+# Geheimnisse
+secrets.yaml
+
+# Build-Ordner (Archiv)
+.esphome/
+.pio/
+__pycache__/
