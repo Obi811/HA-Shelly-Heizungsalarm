@@ -1,0 +1,43 @@
+# Hackschnitzel – Meldung vom Shelly (API)   ->  script.hackschnitzel_shelly_meldung
+# In HA: Einstellungen → Automationen & Szenen → Skripte → Neu → ⋮ →
+# "In YAML bearbeiten" → einfügen → Speichern (Skript-ID: hackschnitzel_shelly_meldung).
+#
+# Der Shelly (ab Skript v10) ruft es so auf:
+#   POST https://DEINE-DOMAIN:PORT/api/services/script/turn_on
+#   Authorization: Bearer <Token des Benutzers "shelly", OHNE Admin-Rechte>
+#   {"entity_id":"script.hackschnitzel_shelly_meldung",
+#    "variables":{"id":"...","typ":"stoerung","text":"...","standort":"..."}}
+# HA antwortet mit Inhalt (JSON) -> kein "Timed out" am Shelly wie beim Webhook.
+# Das Skript gibt die Meldung nur als Ereignis an die Störmelder-Automation weiter.
+alias: Hackschnitzel – Meldung vom Shelly (API)
+description: >-
+  Wird vom Shelly i4 über die HA-REST-API aufgerufen (script.turn_on mit Token
+  eines Nicht-Admin-Benutzers). Gibt die Meldung als Ereignis an die
+  Störmelder-Automation weiter.
+mode: queued
+max: 20
+fields:
+  id:
+    name: Meldungs-ID
+    selector:
+      text: {}
+  typ:
+    name: Typ
+    selector:
+      text: {}
+  text:
+    name: Text
+    selector:
+      text:
+        multiline: true
+  standort:
+    name: Standort
+    selector:
+      text: {}
+sequence:
+  - event: hackschnitzel_shelly_meldung
+    event_data:
+      id: "{{ id | default('') | string }}"
+      typ: "{{ typ | default('meldung') | string }}"
+      text: "{{ text | default('Meldung ohne Text vom Störmelder') | string }}"
+      standort: "{{ standort | default('') | string }}"

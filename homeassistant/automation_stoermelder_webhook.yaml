@@ -7,13 +7,20 @@
 #   input_text.hackschnitzel_letzte_meldung     ("Hackschnitzel letzte Meldung", max. 255 Zeichen)
 #     -> merkt sich die letzten 15 Meldungs-IDs vom Shelly (ab Skript v6):
 #        jede Meldung geht nur einmal raus, auch wenn der Shelly wiederholt
+# Dazu das Skript aus script_hackschnitzel_shelly_meldung.yaml anlegen.
 # Platzhalter ersetzen: DEINE-WEBHOOK-ID, GRUPPEN-ID@g.us.
+#
+# Empfang (ab Shelly-Skript v10):
+#   neu: Shelly ruft per HA-API (Token eines Benutzers OHNE Admin-Rechte)
+#        script.hackschnitzel_shelly_meldung auf -> Ereignis
+#        "hackschnitzel_shelly_meldung" -> diese Automation. Kein Timeout.
+#   alt: Webhook (Shelly bis v9). Kann entfernt werden, wenn v10 läuft.
 #
 # Verhalten:
 #   - Störung: sofort EINMAL senden (Doppelmeldungen vom Shelly werden verworfen)
 #   - Erinnerungen vom Shelly: werden NICHT gesendet
 #   - Solange die Störung besteht: Erinnerung nur um 06:30 und 17:00
-#    , frühestens 2 h nach Störungsbeginn
+#     frühestens 2 h nach Störungsbeginn
 #   - Entwarnung: einmal senden; Test: immer senden
 alias: Hackschnitzelheizung – Störmeldung per WhatsApp (Shelly-Webhook)
 description: >-
@@ -29,6 +36,9 @@ triggers:
     allowed_methods:
       - POST
     local_only: false               # Shelly kommt von außen über die Domain
+  - trigger: event                  # neu ab v10 (über das Skript, siehe oben)
+    id: webhook                     # gleiche ID: gleiche Verarbeitung
+    event_type: hackschnitzel_shelly_meldung
   - trigger: time
     id: zeitplan
     at: "06:30:00"
@@ -39,15 +49,18 @@ variables:
   # Gruppe: "...@g.us" (ID über WAHA GET /api/default/groups), Person: "49170...@c.us"
   chat_ids:
     - GRUPPEN-ID@g.us
+  # Daten vom Webhook (alt) oder vom Skript-Ereignis (neu)
+  daten: >-
+    {{ trigger.json if (trigger.platform == 'webhook' and trigger.json is defined)
+       else (trigger.event.data if trigger.platform == 'event' else {}) }}
   typ: >-
-    {{ (trigger.json.typ if trigger.json is defined and trigger.json.typ is defined
+    {{ (daten.typ if daten.typ is defined and daten.typ
         else ('zeitplan' if trigger.id == 'zeitplan' else 'meldung')) | string }}
   text: >-
-    {{ (trigger.json.text if trigger.json is defined and trigger.json.text is defined
+    {{ (daten.text if daten.text is defined and daten.text
         else 'Meldung ohne Text vom Störmelder') | string | truncate(1000) }}
   meldungs_id: >-
-    {{ (trigger.json.id if trigger.json is defined and trigger.json.id is defined
-        else '') | string }}
+    {{ (daten.id if daten.id is defined else '') | string }}
   titel: >-
     {{ {'stoerung': '🔴 STÖRUNG Hackschnitzelheizung',
         'erinnerung': '🟠 Erinnerung Hackschnitzelheizung',
