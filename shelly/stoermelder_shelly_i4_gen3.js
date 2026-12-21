@@ -1,8 +1,9 @@
 // =============================================================================
 //  Störmelder Hackschnitzelheizung – Skript für Shelly i4 Gen3 (auch Plus i4)
-//  Version 9: nur WhatsApp über Home Assistant + WAHA (Test per Button in HA)
-//             v9: "Timed out" trotz Antwort von HA gilt als zugestellt
-//                 (Fehler im Shelly-HTTP-Client, auch mit Firmware 1.3.3)
+//  Version 10: nur WhatsApp über Home Assistant + WAHA (Test per Button in HA)
+//             v10: Versand über die HA-Schnittstelle (REST-API) mit Token eines
+//                  eigenen Benutzers ohne Admin-Rechte statt über den Webhook.
+//                  HA antwortet dort mit Inhalt -> kein "Timed out" (-104) mehr.
 // =============================================================================
 //
 //  Anschluss:
@@ -19,17 +20,17 @@
 //     übernimmt Home Assistant, nicht der Shelly.
 //
 //  Versand (einziger Weg):
-//   POST an den Webhook von Home Assistant, HA schickt über WAHA an WhatsApp.
-//   JSON: {"typ":"stoerung|entwarnung|test","text":"...","standort":"..."}
+//   POST an https://DOMAIN:PORT/api/services/script/turn_on mit Token.
+//   HA startet das Skript script.hackschnitzel_shelly_meldung, das die Meldung
+//   an die Automation weitergibt; die schickt über WAHA an WhatsApp.
 //   Ist HA nicht erreichbar, wird alle WIEDERHOLUNG_S Sekunden neu versucht,
 //   höchstens SENDEVERSUCHE Mal (Standard: 20 x 30 s = 10 Minuten).
-//   Sonderfall "Timed out": HA hat die Meldung meist schon erhalten, der Shelly
-//   merkt nur das Ende der Antwort nicht. Dann wird zur Sicherheit noch nach
-//   2 und nach 10 Minuten wiederholt (HA verwirft Doppelte), danach gilt sie
-//   als zugestellt. Neue Meldungen warten dabei nicht.
+//   Jede Meldung hat eine eigene ID, HA verwirft Doppelte.
 //
-//  Webhook-Adresse (geheim!) im Shelly unter Settings -> KVS eintragen:
-//     Schlüssel: ha_webhook_url   Wert: https://deine-domain:PORT/api/webhook/ID
+//  Zugang (geheim!) im Shelly unter Settings -> KVS eintragen:
+//     Schlüssel: ha_url     Wert: https://deine-domain:PORT   (ohne / am Ende)
+//     Schlüssel: ha_token   Wert: Langlebiges Zugriffstoken des Benutzers
+//                                 "shelly" (in HA ohne Administrator-Rechte)
 //   Danach Skript einmal stoppen und starten.
 //
 //  Zusätzlich im Browser (IP und Skript-Nummer anpassen, meist 1):
@@ -38,7 +39,9 @@
 // =============================================================================
 
 let CONFIG = {
-  ha_webhook_url: "https://DEINE-DOMAIN/api/webhook/DEINE-WEBHOOK-ID", // besser per KVS
+  ha_url: "https://DEINE-DOMAIN:PORT",  // besser per KVS "ha_url"
+  ha_token: "",                         // NUR per KVS "ha_token" eintragen
+  ha_skript: "script.hackschnitzel_shelly_meldung",
   ha_zertifikat_pruefen: true,   // false nur bei selbstsigniertem Zertifikat
   standort: "Hackschnitzelheizung",
   eingang: "input:0",            // SW1: Alarmlampe
@@ -48,7 +51,7 @@ let CONFIG = {
   SENDEVERSUCHE: 20,
   WIEDERHOLUNG_S: 30,            // Pause zwischen zwei Sendeversuchen
   ANTWORT_TIMEOUT_S: 10,         // HA antwortet in unter 1 s
-  SICHERHEIT_PAUSEN_S: [120, 600] // Wiederholungen nach "Timed out", dann fertig
+  SICHERHEIT_PAUSEN_S: [120, 600] // nur Notfall: nach "Timed out" noch 2 x, dann fertig
 };
 
 // ---- interner Zustand -------------------------------------------------------
@@ -77,15 +80,15 @@ function uhrzeit() {
 }
 
 function haAktiv() {
-  let u = CONFIG.ha_webhook_url;
-  return u.indexOf("http") === 0 && u.indexOf("/api/webhook/") > 0 &&
-         u.indexOf("DEINE-") < 0;
+  let u = CONFIG.ha_url;
+  return u.indexOf("http") === 0 && u.indexOf("DEINE-") < 0 &&
+         CONFIG.ha_token.length > 20;
 }
 
 // ---- Versand über Home Assistant (Warteschlange + Wiederholung) -------------
 function whatsapp(typ, text) {
   if (!haAktiv()) {
-    print("Webhook-Adresse fehlt (KVS ha_webhook_url) – nicht gesendet: " + text);
+    print("Zugang fehlt (KVS ha_url / ha_token) – nicht gesendet: " + text);
     return;
   }
   if (warteschlange.length >= MAX_WARTESCHLANGE) warteschlange.splice(0, 1);  // älteste verwerfen
@@ -126,9 +129,12 @@ function naechsteSenden() {
   sendetGerade = true;
   let params = {
     method: "POST",
-    url: CONFIG.ha_webhook_url,
-    headers: { "Content-Type": "application/json", "Connection": "close" },
-    body: JSON.stringify({ id: m.id, typ: m.typ, text: m.text, standort: CONFIG.standort }),
+    url: CONFIG.ha_url + "/api/services/script/turn_on",
+    headers: { "Content-Type": "application/json", "Connection": "close",
+               "Authorization": "Bearer " + CONFIG.ha_token },
+    body: JSON.stringify({ entity_id: CONFIG.ha_skript,
+                           variables: { id: m.id, typ: m.typ, text: m.text,
+                                        standort: CONFIG.standort } }),
     timeout: CONFIG.ANTWORT_TIMEOUT_S
   };
   if (!CONFIG.ha_zertifikat_pruefen) params.ssl_ca = "*";
@@ -141,11 +147,13 @@ function naechsteSenden() {
       planeNaechste(1000);
       return;
     }
-    // "Timed out": HA antwortet zwar (Code 200), aber der Shelly erkennt das
-    // Ende der Antwort nicht (seit v7 beobachtet, Firmware 1.2.2 und 1.3.3).
-    // Die Meldung ist dann fast immer schon angekommen -> nur noch wenige
-    // Sicherheits-Wiederholungen mit langer Pause, HA verwirft Doppelte.
     let txt = (typeof msg === "string") ? msg : "";
+    if (res && (res.code === 401 || res.code === 403)) {
+      print("Token falsch oder ohne Recht (HTTP " + JSON.stringify(res.code) +
+            ") – KVS ha_token prüfen");
+    }
+    // Notfall: "Timed out" sollte mit der REST-API nicht mehr vorkommen.
+    // Falls doch: wenige Sicherheits-Wiederholungen, HA verwirft Doppelte.
     if (err === -104 || txt.indexOf("Timed out") >= 0) {
       if (m.timeouts >= CONFIG.SICHERHEIT_PAUSEN_S.length) {
         print("Timed out – gilt als zugestellt: " + m.typ);
@@ -234,7 +242,7 @@ Shelly.addStatusHandler(function (e) {
 HTTPServer.registerEndpoint("test", function (req, res) {
   let ok = haAktiv() && testSenden("Browser");
   res.code = 200;
-  res.body = !haAktiv() ? "Webhook-Adresse fehlt (KVS ha_webhook_url) – nichts gesendet." :
+  res.body = !haAktiv() ? "Zugang fehlt (KVS ha_url / ha_token) – nichts gesendet." :
              (ok ? "Testnachricht wird über Home Assistant gesendet." :
                    "Test vor Kurzem schon ausgelöst – bitte " +
                    JSON.stringify(CONFIG.TEST_SPERRE_S) + " s warten.");
@@ -244,13 +252,11 @@ HTTPServer.registerEndpoint("test", function (req, res) {
 HTTPServer.registerEndpoint("status", function (req, res) {
   res.code = 200;
   res.headers = [["Content-Type", "application/json"]];
-  let u = CONFIG.ha_webhook_url;
   res.body = JSON.stringify({
     stoerung: stoerungAktiv,
     eingang_roh: Shelly.getComponentStatus(CONFIG.eingang).state,
     warteschlange: warteschlange.length,
-    home_assistant: haAktiv() ? u.slice(0, u.indexOf("/api/webhook/")) + "/api/webhook/***"
-                              : "nicht eingetragen",
+    home_assistant: haAktiv() ? "eingetragen (Token ***)" : "nicht eingetragen",
     letzte_meldung: letzteMeldung,
     nicht_zugestellt: fehlgeschlagen
   });
@@ -258,13 +264,25 @@ HTTPServer.registerEndpoint("status", function (req, res) {
 });
 
 // ---- Start -----------------------------------------------------------------
-Shelly.call("KVS.Get", { key: "ha_webhook_url" }, function (r, err) {
-  if (err === 0 && r && typeof r.value === "string" && r.value.length > 0) {
-    CONFIG.ha_webhook_url = r.value;
-    print("KVS: ha_webhook_url übernommen");
-  }
+function starten() {
   print("Störmelder gestartet – Home Assistant: " + (haAktiv() ? "eingetragen" : "NICHT eingetragen"));
   if (Shelly.getComponentStatus(CONFIG.eingang).state === true) {
     eingangGeaendert(true);
   }
+}
+
+Shelly.call("KVS.Get", { key: "ha_url" }, function (r, err) {
+  if (err === 0 && r && typeof r.value === "string" && r.value.length > 0) {
+    let u = r.value;
+    if (u.charAt(u.length - 1) === "/") u = u.slice(0, u.length - 1);
+    CONFIG.ha_url = u;
+    print("KVS: ha_url übernommen");
+  }
+  Shelly.call("KVS.Get", { key: "ha_token" }, function (r2, err2) {
+    if (err2 === 0 && r2 && typeof r2.value === "string" && r2.value.length > 0) {
+      CONFIG.ha_token = r2.value;
+      print("KVS: ha_token übernommen");
+    }
+    starten();
+  });
 });

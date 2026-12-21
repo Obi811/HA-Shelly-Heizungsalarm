@@ -5,7 +5,9 @@ schickt ein **Shelly i4 Gen3** die Meldung an **Home Assistant**. Home Assistant
 sie über **WAHA** in eine **WhatsApp-Gruppe**. Geht die Lampe wieder aus, kommt eine Entwarnung.
 
 Die Heizung steht in einem anderen Haus mit eigenem Internetanschluss als Home Assistant.
-Der Shelly erreicht Home Assistant deshalb über das Internet (HTTPS-Webhook).
+Der Shelly erreicht Home Assistant deshalb über das Internet (HTTPS).
+Ab Version 10 ruft er dafür ein kleines Skript in Home Assistant auf und meldet sich mit dem
+Zugangsschlüssel (Token) eines eigenen Benutzers **ohne Admin-Rechte** an.
 
 ![Systemübersicht](docs/systemuebersicht.svg)
 
@@ -58,6 +60,7 @@ Beispiel aus dem Test am 21.12.2026:
 | Unterputz-/Verteilerdose oder Hutschienen-Adapter | berührungssicher, alles liegt auf 230 V |
 | WLAN am Heizungsstandort | mit Internetzugang |
 | Home Assistant, von außen per HTTPS erreichbar | Domain + Port, gültiges Zertifikat |
+| Eigener HA-Benutzer „Shelly“ ohne Admin-Rechte | mit langlebigem Zugriffstoken (siehe 5.1) |
 | WAHA (WhatsApp HTTP API) als HA-App | mit verknüpftem WhatsApp-Konto |
 | WhatsApp-Gruppe | Empfänger einfach in die Gruppe aufnehmen |
 
@@ -92,13 +95,18 @@ Beispiel aus dem Test am 21.12.2026:
 2. **Eingang 1 (SW1) → Typ „Switch“** einstellen.
 3. **Scripts → Create script**, Inhalt von
    [`shelly/stoermelder_shelly_i4_gen3.js`](shelly/stoermelder_shelly_i4_gen3.js) einfügen, speichern.
-4. Webhook-Adresse eintragen – **eine** der beiden Möglichkeiten:
-   - **Empfohlen:** **Settings → KVS** → Schlüssel `ha_webhook_url`,
-     Wert `https://<deine-domain>:<port>/api/webhook/<webhook-id>`
-   - oder direkt im Skript in `CONFIG.ha_webhook_url` (dann Datei **nicht** veröffentlichen).
-   Der Wert im KVS hat Vorrang.
+4. Zugang zu Home Assistant im Shelly speichern: **Settings → KVS** → zwei Einträge anlegen:
+
+   | Schlüssel | Wert | Beispiel |
+   |---|---|---|
+   | `ha_url` | Adresse von Home Assistant, **ohne** `/` am Ende | `https://<deine-domain>:<port>` |
+   | `ha_token` | Langlebiges Zugriffstoken des Benutzers „Shelly“ (siehe 5.1) | lange Zeichenkette |
+
+   Das Token gehört **nur** in den KVS, nie ins Skript. Der KVS-Wert hat Vorrang vor dem Skript.
 5. **Run on startup** aktivieren und **Start** drücken.
-   Im Log erscheint: `Störmelder gestartet – Home Assistant: eingetragen`.
+   Im Log erscheint: `KVS: ha_url übernommen`, `KVS: ha_token übernommen` und
+   `Störmelder gestartet – Home Assistant: eingetragen`.
+   Wer später etwas im KVS ändert, stoppt das Skript einmal und startet es neu.
 
 Einstellungen im Skript (`CONFIG`):
 
@@ -109,19 +117,20 @@ Einstellungen im Skript (`CONFIG`):
 | `SENDEVERSUCHE` | 20 | Versuche, wenn HA nicht erreichbar ist |
 | `WIEDERHOLUNG_S` | 30 | Pause zwischen zwei Versuchen |
 | `ANTWORT_TIMEOUT_S` | 10 | So lange wartet der Shelly auf die Antwort von HA |
-| `SICHERHEIT_PAUSEN_S` | [120, 600] | Sicherheits-Wiederholungen nach „Timed out“, danach gilt die Meldung als zugestellt |
+| `SICHERHEIT_PAUSEN_S` | [120, 600] | Nur noch Notfall: Wiederholungen nach „Timed out“ (sollte ab v10 nicht mehr vorkommen) |
+| `ha_skript` | `script.hackschnitzel_shelly_meldung` | Skript in HA, das der Shelly aufruft |
 | `TEST_SPERRE_S` | 30 | Mindestabstand zwischen zwei Tests |
 | `ha_zertifikat_pruefen` | true | `false` nur bei selbstsigniertem Zertifikat |
 
 Browser-Adressen am Shelly (Skript-Nummer meist 1):
 
 - `http://<IP>/script/1/status` – Zustand als JSON (`stoerung`, `eingang_roh`, `warteschlange`,
-  `letzte_meldung`, `nicht_zugestellt`)
+  `home_assistant`, `letzte_meldung`, `nicht_zugestellt`). Das Token wird dort nie angezeigt.
 - `http://<IP>/script/1/test` – Testnachricht über die ganze Kette **ab dem Shelly**
 
-Der Shelly sendet per `HTTP.Request` (POST) mit JSON
-`{"id":"<start>-<nr>","typ":"stoerung|entwarnung|test","text":"…","standort":"…"}`
-und dem Header `Connection: close`.
+Der Shelly sendet per `HTTP.Request` (POST) an `<ha_url>/api/services/script/turn_on` mit dem
+Header `Authorization: Bearer <ha_token>` und diesem Inhalt:
+`{"entity_id":"script.hackschnitzel_shelly_meldung","variables":{"id":"<start>-<nr>","typ":"stoerung|entwarnung|test","text":"…","standort":"…"}}`
 
 ---
 
@@ -130,7 +139,23 @@ und dem Header `Connection: close`.
 Alle Vorlagen liegen in [`homeassistant/`](homeassistant/). Platzhalter ersetzen:
 `DEINE-WEBHOOK-ID`, `GRUPPEN-ID@g.us`, `notify.mobile_app_DEIN_HANDY`.
 
-### 5.1 WAHA-Befehle (`rest_command_waha.yaml`)
+### 5.1 Benutzer „Shelly“ ohne Admin-Rechte und Token anlegen
+
+Der Shelly bekommt einen eigenen Benutzer. So muss nicht dein persönlicher Zugang im Shelly liegen.
+
+1. **Einstellungen → Personen → Person hinzufügen**, Name `Shelly`.
+2. **„Darf sich anmelden“** einschalten, Benutzername `shelly` und ein langes Passwort vergeben.
+3. **„Administrator“ ausgeschaltet lassen.** Speichern.
+4. Einmal **als `shelly` bei Home Assistant anmelden** (z. B. in einem privaten Browserfenster).
+5. Unten links auf den Benutzer → Reiter **Sicherheit** → ganz unten
+   **Langlebige Zugriffstoken → Token erstellen**, Name z. B. `Shelly Störmelder`.
+6. Das Token **sofort kopieren** – es wird nur einmal angezeigt – und im Shelly unter
+   **Settings → KVS** als `ha_token` eintragen (siehe 4.). Danach abmelden.
+
+Ohne Admin-Rechte darf der Benutzer keine Einstellungen ändern, aber Skripte starten.
+Geht das Token verloren oder wird es bekannt: im gleichen Menü löschen und ein neues anlegen.
+
+### 5.2 WAHA-Befehle (`rest_command_waha.yaml`)
 
 In die `configuration.yaml` übernehmen (vorher Sicherung), in `secrets.yaml` eintragen:
 
@@ -142,7 +167,7 @@ Danach Home Assistant einmal neu starten. Der Hostname `f245669a-waha` ist die W
 internen Netz von Home Assistant – ggf. an die eigene Installation anpassen.
 Die Gruppen-ID (`…@g.us`) liefert WAHA unter `GET /api/default/groups`.
 
-### 5.2 Helfer anlegen
+### 5.3 Helfer anlegen
 
 Einstellungen → Geräte & Dienste → Helfer:
 
@@ -153,22 +178,25 @@ Einstellungen → Geräte & Dienste → Helfer:
 | `input_text.hackschnitzel_letzte_meldung` | Text, max. 255 | letzte 15 Meldungs-IDs (Doppel-Sperre) |
 | `input_boolean.whatsapp_waha_verbunden` | Schalter | WAHA-Verbindung OK |
 
-### 5.3 Automationen und Skript
+### 5.4 Automationen und Skripte
 
 | Datei | Inhalt |
 |---|---|
-| `automation_stoermelder_webhook.yaml` | Webhook vom Shelly → WhatsApp-Gruppe, Erinnerung 06:30/17:00 |
+| `script_hackschnitzel_shelly_meldung.yaml` | **Neu ab v10:** Skript `script.hackschnitzel_shelly_meldung`. Der Shelly ruft es auf, es gibt die Meldung an die Automation weiter. Skript-ID genau so lassen. |
+| `automation_stoermelder_webhook.yaml` | Meldung vom Shelly → WhatsApp-Gruppe, Erinnerung 06:30/17:00. Reagiert auf das Skript (ab v10) **und** weiterhin auf den Webhook |
 | `automation_waha_ueberwachung.yaml` | **zwei** Automationen: WAHA-Status alle 5 min prüfen, Push bei Ausfall |
 | `script_whatsapp_testnachricht.yaml` | Skript + Dashboard-Button für die Testnachricht |
 
 Jeweils: Einstellungen → Automationen (bzw. Skripte) → Neu → ⋮ → „In YAML bearbeiten“ → einfügen.
 
-Die Webhook-ID muss lang und zufällig sein – sie wirkt wie ein Passwort.
-`local_only: false` ist nötig, weil der Shelly von außen kommt.
+**Webhook als Reserve:** Der Webhook-Auslöser bleibt in der Automation. Ältere Shelly-Skripte
+(bis v9) funktionieren damit weiter, und man kann die Kette ohne Token testen. Die Webhook-ID muss
+lang und zufällig sein – sie wirkt wie ein Passwort. `local_only: false` ist nötig, weil der
+Shelly von außen kommt. Wer nur noch v10 nutzt, kann den Webhook-Auslöser löschen.
 
-**Hinweis:** Home Assistant antwortet auf einen Webhook immer mit HTTP 200, auch wenn WAHA klemmt.
-Die Wiederholung im Shelly greift also nur, wenn HA selbst nicht erreichbar ist. Ob WAHA
-verbunden ist, überwacht HA mit der zweiten Automation.
+**Hinweis:** Home Assistant meldet dem Shelly „angekommen“, sobald das Skript gestartet ist –
+auch wenn WAHA klemmt. Die Wiederholung im Shelly greift also nur, wenn HA selbst nicht
+erreichbar ist. Ob WAHA verbunden ist, überwacht HA mit der zweiten Automation.
 
 ---
 
@@ -188,8 +216,11 @@ verbunden ist, überwacht HA mit der zweiten Automation.
 | Problem | Ursache / Lösung |
 |---|---|
 | Fehlalarme, Störung/Entwarnung im Wechsel | Neutralleiter statt Phase an SW1 → siehe [Schaltplan](#3-schaltplan) |
-| Shelly-Log: `-104: Timed out`, obwohl die Meldung ankommt | **Umgangen ab v9.** Fehler im HTTP-Client des Shelly (Firmware 1.2.2 und 1.3.3): HA antwortet in < 1 s sauber (200, `Content-Length: 0`, `Connection: close`, Verbindung wird geschlossen – geprüft am 21.12.2026), der Shelly meldet trotzdem Timeout. v9 wiederholt dann nur noch nach 2 und 10 Minuten (HA verwirft Doppelte) und wertet die Meldung danach als zugestellt. Log: `Timed out – vermutlich trotzdem angekommen`. |
-| Meldung kommt gar nicht an, Log zeigt Timeout | Internet am Heizungsstandort/zu Hause, Portfreigabe, Domain/Zertifikat prüfen. `curl -X POST https://<domain>:<port>/api/webhook/test` sollte `200` liefern. |
+| Shelly-Log: `-104: Timed out`, obwohl die Meldung ankommt | **Gelöst ab v10.** Ursache: Der Webhook antwortet mit einer leeren Antwort (`Content-Length: 0`). Damit kommt der Shelly nicht klar (Firmware 1.2.2 und 1.3.3) und meldet nach Ablauf der Wartezeit „Timed out“. v10 ruft stattdessen ein Skript über die HA-Schnittstelle auf – dort antwortet HA mit Inhalt, und der Fehler tritt nicht mehr auf. Wer noch v9 nutzt: dort wird nach „Timed out“ nur noch zweimal wiederholt. |
+| Shelly-Log: `Token falsch oder ohne Recht (HTTP 401)` | `ha_token` im KVS fehlt, ist falsch oder wurde gelöscht → neues Token anlegen (5.1), eintragen, Skript neu starten. |
+| Shelly-Log: `HTTP 400` oder `HTTP 404` | Skript `script.hackschnitzel_shelly_meldung` fehlt in HA oder hat eine andere ID (5.4). |
+| Shelly-Log: `Zugang fehlt (KVS ha_url / ha_token)` | Einer der beiden KVS-Einträge fehlt (4.). |
+| Meldung kommt gar nicht an, Log zeigt Timeout | Internet am Heizungsstandort/zu Hause, Portfreigabe, Domain/Zertifikat prüfen. `curl -H "Authorization: Bearer <token>" https://<domain>:<port>/api/` sollte `{"message":"API running."}` liefern. |
 | Störung wird nicht gesendet, HA-Trace endet bei „Meldung bereits verarbeitet“ | Die Meldungs-ID steht schon in `input_text.hackschnitzel_letzte_meldung`. Wert auf `reset` setzen. **Nie** IDs von Hand vorausfüllen. |
 | Keine Entwarnung / „Störung aktiv“ bleibt an | Schalter `input_boolean.hackschnitzel_storung_aktiv` auf der Verwaltungsseite ausschalten. |
 | Gar nichts in WhatsApp, auch kein Test | WAHA-Session prüfen (QR-Code in WAHA neu scannen: WhatsApp → Verknüpfte Geräte). |
@@ -202,8 +233,11 @@ Meldung und warum sie gesendet oder verworfen wurde.
 
 ## 8. Sicherheit und Grenzen
 
-- **Geheim halten:** Webhook-ID (wirkt wie ein Passwort), WAHA-API-Key, Gruppen-ID.
-  Nichts davon gehört in dieses Repo. Die fertige Shelly-Datei mit eingetragenem Link
+- **Geheim halten:** Token des Benutzers „Shelly“, Webhook-ID (wirkt wie ein Passwort),
+  WAHA-API-Key, Gruppen-ID, eigene Domain. Nichts davon gehört in dieses Repo.
+  Das Token steht nur im KVS des Shelly.
+- Der Benutzer „Shelly“ hat **keine Admin-Rechte**. Trotzdem kann er mit dem Token Geräte
+  schalten und Skripte starten – das Token also wie ein Passwort behandeln. Die fertige Shelly-Datei mit eingetragenem Link
   (`*_FERTIG.js`) ist per `.gitignore` ausgeschlossen.
 - Ist die Steuerung komplett stromlos, ist auch der Shelly aus und meldet **nichts**.
 - Sind Internet oder Home Assistant länger als ~10 Minuten weg, geht die Meldung verloren.
@@ -214,8 +248,9 @@ Meldung und warum sie gesendet oder verworfen wurde.
 ## 9. Dateien im Repo
 
 ```
-shelly/stoermelder_shelly_i4_gen3.js        Shelly-Skript (Vorlage, Webhook per KVS)
+shelly/stoermelder_shelly_i4_gen3.js        Shelly-Skript v10 (Vorlage, Zugang per KVS ha_url/ha_token)
 homeassistant/rest_command_waha.yaml        WAHA sendText + Session-Status
+homeassistant/script_hackschnitzel_shelly_meldung.yaml   Skript, das der Shelly aufruft (ab v10)
 homeassistant/automation_stoermelder_webhook.yaml
 homeassistant/automation_waha_ueberwachung.yaml
 homeassistant/script_whatsapp_testnachricht.yaml
