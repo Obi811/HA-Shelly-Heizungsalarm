@@ -4,7 +4,7 @@
 
 | Version | Datum | Änderung |
 |---|---|---|
-| v8 | 21.12.2026 | Senden per `HTTP.Request` mit Header `Connection: close`, Timeout 20 s. Behebt das falsche „-104: Timed out“, obwohl HA die Meldung schon angenommen hatte (dadurch unnötige Wiederholungen). |
+| v8 | 21.12.2026 | Senden per `HTTP.Request` mit Header `Connection: close`, Timeout 20 s. Sollte das falsche „-104: Timed out“ beheben – **im Test am 21.12.2026 nicht behoben**, der Shelly wiederholt weiterhin (HA verwirft die Wiederholungen). |
 | v7 | 21.12.2026 | Meldungs-ID je Meldung (HA verwirft Wiederholungen), Warteschlange blockiert nicht mehr (hängende Meldung wird hinten angestellt). |
 | v4 | 20.12.2026 | Erinnerungen entfernt (macht HA um 06:30/17:00), Entwarnung immer senden. |
 | v3 | 20.12.2026 | Test per Dashboard-Button statt Taster an SW2. |

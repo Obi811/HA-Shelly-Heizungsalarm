@@ -186,7 +186,7 @@ verbunden ist, überwacht HA mit der zweiten Automation.
 | Problem | Ursache / Lösung |
 |---|---|
 | Fehlalarme, Störung/Entwarnung im Wechsel | Neutralleiter statt Phase an SW1 → siehe [Schaltplan](#3-schaltplan) |
-| Shelly-Log: `Home Assistant nicht erreichbar … -104: Timed out`, obwohl die Meldung ankommt | Bis Skript v7: HA hält die Verbindung offen (Keep-Alive), der Shelly wartet bis zum Timeout und wiederholt. **Ab v8 behoben** (`Connection: close`). |
+| Shelly-Log: `Home Assistant nicht erreichbar … -104: Timed out`, obwohl die Meldung ankommt | **Noch offen.** Die Meldung kommt an (HA antwortet in < 1 s mit 200), der Shelly wertet die Antwort trotzdem als Timeout und wiederholt dieselbe Meldung alle ~50 s. Harmlos, weil HA Wiederholungen anhand der Meldungs-ID verwirft. v8 (`Connection: close`) hat es nicht behoben (Test 21.12.2026). |
 | Meldung kommt gar nicht an, Log zeigt Timeout | Internet am Heizungsstandort/zu Hause, Portfreigabe, Domain/Zertifikat prüfen. `curl -X POST https://<domain>:<port>/api/webhook/test` sollte `200` liefern. |
 | Störung wird nicht gesendet, HA-Trace endet bei „Meldung bereits verarbeitet“ | Die Meldungs-ID steht schon in `input_text.hackschnitzel_letzte_meldung`. Wert auf `reset` setzen. **Nie** IDs von Hand vorausfüllen. |
 | Keine Entwarnung / „Störung aktiv“ bleibt an | Schalter `input_boolean.hackschnitzel_storung_aktiv` auf der Verwaltungsseite ausschalten. |
