@@ -1,0 +1,210 @@
+# Hackschnitzelheizung – Störmeldung per WhatsApp (Shelly-Webhook)
+# In HA: Einstellungen → Automationen → Neu → ⋮ → "In YAML bearbeiten" → einfügen.
+# Voraussetzung: rest_command aus rest_command_waha.yaml (HA einmal neu starten)
+# und drei Helfer (Einstellungen → Geräte & Dienste → Helfer):
+#   input_boolean.hackschnitzel_storung_aktiv   ("Hackschnitzel Störung aktiv")
+#   input_datetime.hackschnitzel_storung_seit   ("Hackschnitzel letzte Störung", Datum + Uhrzeit)
+#   input_text.hackschnitzel_letzte_meldung     ("Hackschnitzel letzte Meldung", max. 255 Zeichen)
+#     -> merkt sich die letzten 15 Meldungs-IDs vom Shelly (ab Skript v6):
+#        jede Meldung geht nur einmal raus, auch wenn der Shelly wiederholt
+# Platzhalter ersetzen: DEINE-WEBHOOK-ID, GRUPPEN-ID@g.us.
+#
+# Verhalten:
+#   - Störung: sofort EINMAL senden (Doppelmeldungen vom Shelly werden verworfen)
+#   - Erinnerungen vom Shelly: werden NICHT gesendet
+#   - Solange die Störung besteht: Erinnerung nur um 06:30 und 17:00
+#    , frühestens 2 h nach Störungsbeginn
+#   - Entwarnung: einmal senden; Test: immer senden
+alias: Hackschnitzelheizung – Störmeldung per WhatsApp (Shelly-Webhook)
+description: >-
+  Empfängt Meldungen vom Shelly i4 (POST, JSON: typ/text/standort) und schickt
+  sie über WAHA an die WhatsApp-Gruppe. Störung sofort einmal, Erinnerung nur
+  06:30/17:00, Entwarnung einmal, Test immer.
+mode: queued
+max: 20
+triggers:
+  - trigger: webhook
+    id: webhook
+    webhook_id: DEINE-WEBHOOK-ID   # lang und zufällig – wirkt wie ein Passwort
+    allowed_methods:
+      - POST
+    local_only: false               # Shelly kommt von außen über die Domain
+  - trigger: time
+    id: zeitplan
+    at: "06:30:00"
+  - trigger: time
+    id: zeitplan
+    at: "17:00:00"
+variables:
+  # Gruppe: "...@g.us" (ID über WAHA GET /api/default/groups), Person: "49170...@c.us"
+  chat_ids:
+    - GRUPPEN-ID@g.us
+  typ: >-
+    {{ (trigger.json.typ if trigger.json is defined and trigger.json.typ is defined
+        else ('zeitplan' if trigger.id == 'zeitplan' else 'meldung')) | string }}
+  text: >-
+    {{ (trigger.json.text if trigger.json is defined and trigger.json.text is defined
+        else 'Meldung ohne Text vom Störmelder') | string | truncate(1000) }}
+  meldungs_id: >-
+    {{ (trigger.json.id if trigger.json is defined and trigger.json.id is defined
+        else '') | string }}
+  titel: >-
+    {{ {'stoerung': '🔴 STÖRUNG Hackschnitzelheizung',
+        'erinnerung': '🟠 Erinnerung Hackschnitzelheizung',
+        'entwarnung': '🟢 Entwarnung Hackschnitzelheizung',
+        'test': 'ℹ️ Test Störmelder'}.get(typ, 'Hackschnitzelheizung') }}
+actions:
+  - alias: Shelly-Wiederholung (Meldungs-ID schon bekannt) verwerfen
+    if:
+      - condition: trigger
+        id: webhook
+      - condition: template
+        value_template: >-
+          {{ meldungs_id != '' and meldungs_id in
+             states('input_text.hackschnitzel_letzte_meldung').split('|') }}
+    then:
+      - stop: Meldung bereits verarbeitet (Wiederholung vom Shelly)
+  - if:
+      - condition: trigger
+        id: webhook
+      - condition: template
+        value_template: "{{ meldungs_id != '' }}"
+    then:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.hackschnitzel_letzte_meldung
+        data:
+          value: >-
+            {{ ([meldungs_id] + states('input_text.hackschnitzel_letzte_meldung').split('|'))[:15]
+               | join('|') }}
+  # Bewusst nur WhatsApp, keine HA-Benachrichtigung
+  - choose:
+      - alias: "Störung: nur beim ersten Mal senden"
+        conditions:
+          - condition: trigger
+            id: webhook
+          - condition: template
+            value_template: "{{ typ == 'stoerung' }}"
+          - condition: state
+            entity_id: input_boolean.hackschnitzel_storung_aktiv
+            state: "off"
+        sequence:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.hackschnitzel_storung_aktiv
+          - action: input_datetime.set_datetime
+            target:
+              entity_id: input_datetime.hackschnitzel_storung_seit
+            data:
+              timestamp: "{{ now().timestamp() }}"
+          - repeat:
+              for_each: "{{ chat_ids }}"
+              sequence:
+                - action: rest_command.waha_text_senden
+                  continue_on_error: true
+                  data:
+                    chat_id: "{{ repeat.item }}"
+                    text: "*{{ titel }}*\n{{ text }}"
+      - alias: "Störung doppelt: nichts senden"
+        conditions:
+          - condition: trigger
+            id: webhook
+          - condition: template
+            value_template: "{{ typ == 'stoerung' }}"
+        sequence:
+          - stop: Störung bereits gemeldet
+      - alias: "Erinnerung vom Shelly: nicht senden, nur Status merken"
+        conditions:
+          - condition: trigger
+            id: webhook
+          - condition: template
+            value_template: "{{ typ == 'erinnerung' }}"
+        sequence:
+          - if:
+              - condition: state
+                entity_id: input_boolean.hackschnitzel_storung_aktiv
+                state: "off"
+            then:
+              - action: input_boolean.turn_on
+                target:
+                  entity_id: input_boolean.hackschnitzel_storung_aktiv
+              - action: input_datetime.set_datetime
+                target:
+                  entity_id: input_datetime.hackschnitzel_storung_seit
+                data:
+                  timestamp: "{{ now().timestamp() }}"
+      - alias: "Entwarnung: einmal senden"
+        conditions:
+          - condition: trigger
+            id: webhook
+          - condition: template
+            value_template: "{{ typ == 'entwarnung' }}"
+        sequence:
+          - if:
+              - condition: state
+                entity_id: input_boolean.hackschnitzel_storung_aktiv
+                state: "on"
+            then:
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: input_boolean.hackschnitzel_storung_aktiv
+              - repeat:
+                  for_each: "{{ chat_ids }}"
+                  sequence:
+                    - action: rest_command.waha_text_senden
+                      continue_on_error: true
+                      data:
+                        chat_id: "{{ repeat.item }}"
+                        text: "*{{ titel }}*\n{{ text }}"
+      - alias: "Test/sonstige Meldung: senden (ohne ID: gleicher Text nur einmal)"
+        conditions:
+          - condition: trigger
+            id: webhook
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ meldungs_id == '' and (text | string)[:250] == states('input_text.hackschnitzel_letzte_meldung') }}"
+            then:
+              - stop: "Gleiche Meldung bereits gesendet (Wiederholung vom Shelly)"
+          - if:
+              - condition: template
+                value_template: "{{ meldungs_id == '' }}"
+            then:
+              - action: input_text.set_value
+                target:
+                  entity_id: input_text.hackschnitzel_letzte_meldung
+                data:
+                  value: "{{ (text | string)[:250] }}"
+          - repeat:
+              for_each: "{{ chat_ids }}"
+              sequence:
+                - action: rest_command.waha_text_senden
+                  continue_on_error: true
+                  data:
+                    chat_id: "{{ repeat.item }}"
+                    text: "*{{ titel }}*\n{{ text }}"
+      - alias: "Zeitplan 06:30/17:00: Erinnerung, wenn Störung noch aktiv"
+        conditions:
+          - condition: trigger
+            id: zeitplan
+          - condition: state
+            entity_id: input_boolean.hackschnitzel_storung_aktiv
+            state: "on"
+          - condition: template
+            value_template: >-
+              {{ now().timestamp() - (state_attr('input_datetime.hackschnitzel_storung_seit',
+                 'timestamp') | float(0)) >= 7200 }}
+        sequence:
+          - repeat:
+              for_each: "{{ chat_ids }}"
+              sequence:
+                - action: rest_command.waha_text_senden
+                  continue_on_error: true
+                  data:
+                    chat_id: "{{ repeat.item }}"
+                    text: >-
+                      *🟠 Erinnerung Hackschnitzelheizung*
+
+                      Die Störung besteht weiterhin (seit {{
+                      state_attr('input_datetime.hackschnitzel_storung_seit','timestamp')
+                      | timestamp_custom('%d.%m.%Y %H:%M') }} Uhr). Bitte Heizung prüfen.

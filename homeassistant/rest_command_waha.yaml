@@ -1,0 +1,20 @@
+# In configuration.yaml einfügen (vorher Sicherung anlegen), danach HA neu starten.
+# In secrets.yaml:  waha_api_key: "<API-Key aus der WAHA-App-Konfiguration>"
+# Hostname "f245669a-waha" = WAHA-App im internen Supervisor-Netz (Port 3000 bleibt nach außen zu).
+rest_command:
+  waha_text_senden:
+    url: "http://f245669a-waha:3000/api/sendText"
+    method: POST
+    headers:
+      X-Api-Key: !secret waha_api_key
+    content_type: "application/json"
+    payload: '{{ {"session": "default", "chatId": chat_id, "text": text} | to_json }}'
+    timeout: 20
+
+  # WhatsApp-Verbindung überwachen (Status der WAHA-Session abfragen)
+  waha_session_status:
+    url: "http://f245669a-waha:3000/api/sessions/default"
+    method: GET
+    headers:
+      X-Api-Key: !secret waha_api_key
+    timeout: 15
