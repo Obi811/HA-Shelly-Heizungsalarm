@@ -274,9 +274,27 @@ function starten() {
 Shelly.call("KVS.Get", { key: "ha_url" }, function (r, err) {
   if (err === 0 && r && typeof r.value === "string" && r.value.length > 0) {
     let u = r.value;
-    if (u.charAt(u.length - 1) === "/") u = u.slice(0, u.length - 1);
+    // Shelly-Oberfläche speichert den Wert evtl. kodiert (%3A = ":", %2F = "/")
+    let d = "", i = 0;
+    while (i < u.length) {
+      let t = u.slice(i, i + 3).toUpperCase();
+      if (t === "%3A") { d += ":"; i += 3; }
+      else if (t === "%2F") { d += "/"; i += 3; }
+      else if (t === "%20") { i += 3; }
+      else { d += u.charAt(i); i++; }
+    }
+    u = d;
+    // Leerzeichen, Anführungszeichen und "/" am Ende entfernen (Tippfehler-Schutz)
+    while (u.length && " \"'\n\r\t".indexOf(u.charAt(0)) >= 0) u = u.slice(1);
+    while (u.length && " \"'\n\r\t/".indexOf(u.charAt(u.length - 1)) >= 0) u = u.slice(0, u.length - 1);
+    // unsichtbare Zeichen (z. B. beim Kopieren vom Handy) entfernen
+    let s = "";
+    for (let i = 0; i < u.length; i++) { let c = u.charCodeAt(i); if (c > 32 && c < 127) s += u.charAt(i); }
+    u = s;
+    let a = u.indexOf("/api/");
+    if (a > 8) u = u.slice(0, a);
     CONFIG.ha_url = u;
-    print("KVS: ha_url übernommen");
+    print("KVS: ha_url übernommen: " + u);
   }
   Shelly.call("KVS.Get", { key: "ha_token" }, function (r2, err2) {
     if (err2 === 0 && r2 && typeof r2.value === "string" && r2.value.length > 0) {
