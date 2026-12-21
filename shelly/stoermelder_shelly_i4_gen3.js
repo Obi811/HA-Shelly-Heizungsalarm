@@ -1,7 +1,8 @@
 // =============================================================================
 //  Störmelder Hackschnitzelheizung – Skript für Shelly i4 Gen3 (auch Plus i4)
-//  Version 8: nur WhatsApp über Home Assistant + WAHA (Test per Button in HA)
-//             v8: Verbindung wird nach der Antwort geschlossen -> kein "Timed out"
+//  Version 9: nur WhatsApp über Home Assistant + WAHA (Test per Button in HA)
+//             v9: "Timed out" trotz Antwort von HA gilt als zugestellt
+//                 (Fehler im Shelly-HTTP-Client, auch mit Firmware 1.3.3)
 // =============================================================================
 //
 //  Anschluss:
@@ -22,6 +23,10 @@
 //   JSON: {"typ":"stoerung|entwarnung|test","text":"...","standort":"..."}
 //   Ist HA nicht erreichbar, wird alle WIEDERHOLUNG_S Sekunden neu versucht,
 //   höchstens SENDEVERSUCHE Mal (Standard: 20 x 30 s = 10 Minuten).
+//   Sonderfall "Timed out": HA hat die Meldung meist schon erhalten, der Shelly
+//   merkt nur das Ende der Antwort nicht. Dann wird zur Sicherheit noch nach
+//   2 und nach 10 Minuten wiederholt (HA verwirft Doppelte), danach gilt sie
+//   als zugestellt. Neue Meldungen warten dabei nicht.
 //
 //  Webhook-Adresse (geheim!) im Shelly unter Settings -> KVS eintragen:
 //     Schlüssel: ha_webhook_url   Wert: https://deine-domain:PORT/api/webhook/ID
@@ -41,7 +46,9 @@ let CONFIG = {
   ENTPRELLUNG_EIN_S: 10,         // so lange muss die Lampe an sein -> Störung
   ENTPRELLUNG_AUS_S: 30,         // so lange muss sie aus sein -> Entwarnung
   SENDEVERSUCHE: 20,
-  WIEDERHOLUNG_S: 30             // Pause zwischen zwei Sendeversuchen
+  WIEDERHOLUNG_S: 30,            // Pause zwischen zwei Sendeversuchen
+  ANTWORT_TIMEOUT_S: 10,         // HA antwortet in unter 1 s
+  SICHERHEIT_PAUSEN_S: [120, 600] // Wiederholungen nach "Timed out", dann fertig
 };
 
 // ---- interner Zustand -------------------------------------------------------
@@ -50,6 +57,7 @@ let stoerungSeit = 0;
 let entprellTimer = null;
 let warteschlange = [];
 let sendetGerade = false;
+let warteTimer = null;           // Pause bis zum nächsten fälligen Versuch
 let MAX_WARTESCHLANGE = 10;
 let letzteMeldung = "noch keine";
 let fehlgeschlagen = 0;          // endgültig nicht zugestellte Meldungen
@@ -83,61 +91,90 @@ function whatsapp(typ, text) {
   if (warteschlange.length >= MAX_WARTESCHLANGE) warteschlange.splice(0, 1);  // älteste verwerfen
   meldungsZaehler++;
   warteschlange.push({ id: startKennung + "-" + JSON.stringify(meldungsZaehler),
-                       typ: typ, text: text, versuch: 0 });
+                       typ: typ, text: text, versuch: 0, timeouts: 0, nichtVor: 0 });
   naechsteSenden();
 }
 
-function weiterNach(ms) {
-  Timer.set(ms, false, function () {
-    sendetGerade = false;
+function planeNaechste(ms) {
+  if (warteTimer !== null) Timer.clear(warteTimer);
+  warteTimer = Timer.set(ms, false, function () {
+    warteTimer = null;
     naechsteSenden();
   });
 }
 
+function entfernen(m) {
+  for (let i = 0; i < warteschlange.length; i++) {
+    if (warteschlange[i].id === m.id) { warteschlange.splice(i, 1); return; }
+  }
+}
+
+// Sendet die erste fällige Meldung. Meldungen in einer Pause (nichtVor in der
+// Zukunft) blockieren neue Meldungen nicht.
 function naechsteSenden() {
   if (sendetGerade || warteschlange.length === 0) return;
+  if (warteTimer !== null) { Timer.clear(warteTimer); warteTimer = null; }
+  let jetzt = uptime();
+  let m = null;
+  let frueheste = -1;
+  for (let i = 0; i < warteschlange.length; i++) {
+    let n = warteschlange[i].nichtVor;
+    if (n <= jetzt) { m = warteschlange[i]; break; }
+    if (frueheste < 0 || n < frueheste) frueheste = n;
+  }
+  if (m === null) { planeNaechste((frueheste - jetzt) * 1000 + 500); return; }
   sendetGerade = true;
-  let m = warteschlange[0];
-  m.versuch++;
-  // "Connection: close": HA schließt die Verbindung direkt nach der Antwort.
-  // Ohne das hält HA sie offen (Keep-Alive), der Shelly wartet bis zum Timeout
-  // und hält die angekommene Meldung fälschlich für verloren (bis Version 7).
   let params = {
     method: "POST",
     url: CONFIG.ha_webhook_url,
     headers: { "Content-Type": "application/json", "Connection": "close" },
     body: JSON.stringify({ id: m.id, typ: m.typ, text: m.text, standort: CONFIG.standort }),
-    timeout: 20
+    timeout: CONFIG.ANTWORT_TIMEOUT_S
   };
   if (!CONFIG.ha_zertifikat_pruefen) params.ssl_ca = "*";
   Shelly.call("HTTP.Request", params, function (res, err, msg) {
+    sendetGerade = false;
     if (res && res.code === 200) {
       print("An Home Assistant übergeben: " + m.text);
       letzteMeldung = uhrzeit() + " – " + m.typ + " übergeben";
-      warteschlange.splice(0, 1);
-      weiterNach(1000);
+      entfernen(m);
+      planeNaechste(1000);
       return;
     }
+    // "Timed out": HA antwortet zwar (Code 200), aber der Shelly erkennt das
+    // Ende der Antwort nicht (seit v7 beobachtet, Firmware 1.2.2 und 1.3.3).
+    // Die Meldung ist dann fast immer schon angekommen -> nur noch wenige
+    // Sicherheits-Wiederholungen mit langer Pause, HA verwirft Doppelte.
+    let txt = (typeof msg === "string") ? msg : "";
+    if (err === -104 || txt.indexOf("Timed out") >= 0) {
+      if (m.timeouts >= CONFIG.SICHERHEIT_PAUSEN_S.length) {
+        print("Timed out – gilt als zugestellt: " + m.typ);
+        letzteMeldung = uhrzeit() + " – " + m.typ + " übergeben (Timeout ignoriert)";
+        entfernen(m);
+        planeNaechste(1000);
+        return;
+      }
+      let pause = CONFIG.SICHERHEIT_PAUSEN_S[m.timeouts];
+      m.timeouts++;
+      m.nichtVor = uptime() + pause;
+      print("Timed out – vermutlich trotzdem angekommen. Sicherheits-Wiederholung in " +
+            JSON.stringify(pause) + " s (" + m.typ + ")");
+      letzteMeldung = uhrzeit() + " – " + m.typ + " gesendet (Timeout, wird geprüft)";
+      planeNaechste(1000);
+      return;
+    }
+    m.versuch++;
     print("Home Assistant nicht erreichbar (Versuch " + JSON.stringify(m.versuch) + "): " +
-          ((res && res.code) ? "HTTP " + JSON.stringify(res.code) : msg));
+          ((res && res.code) ? "HTTP " + JSON.stringify(res.code) : JSON.stringify(err) + " " + txt));
     if (m.versuch >= CONFIG.SENDEVERSUCHE) {
       letzteMeldung = uhrzeit() + " – FEHLER, " + m.typ + " nicht zugestellt";
       fehlgeschlagen++;
-      warteschlange.splice(0, 1);
-      sendetGerade = false;
-      naechsteSenden();
+      entfernen(m);
+      planeNaechste(1000);
       return;
     }
-    // Nicht blockieren: fehlgeschlagene Meldung hinten anstellen, damit z. B. eine
-    // neue Störung nicht hinter einem hängenden Test warten muss. Doppelte
-    // Zustellungen verwirft Home Assistant anhand der Meldungs-ID.
-    if (warteschlange.length > 1) {
-      warteschlange.splice(0, 1);
-      warteschlange.push(m);
-      weiterNach(1000);
-      return;
-    }
-    weiterNach(CONFIG.WIEDERHOLUNG_S * 1000);
+    m.nichtVor = uptime() + CONFIG.WIEDERHOLUNG_S;
+    planeNaechste(1000);
   });
 }
 

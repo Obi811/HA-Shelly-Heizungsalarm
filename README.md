@@ -108,6 +108,8 @@ Einstellungen im Skript (`CONFIG`):
 | `ENTPRELLUNG_AUS_S` | 30 | so lange muss sie aus sein → Entwarnung |
 | `SENDEVERSUCHE` | 20 | Versuche, wenn HA nicht erreichbar ist |
 | `WIEDERHOLUNG_S` | 30 | Pause zwischen zwei Versuchen |
+| `ANTWORT_TIMEOUT_S` | 10 | So lange wartet der Shelly auf die Antwort von HA |
+| `SICHERHEIT_PAUSEN_S` | [120, 600] | Sicherheits-Wiederholungen nach „Timed out“, danach gilt die Meldung als zugestellt |
 | `TEST_SPERRE_S` | 30 | Mindestabstand zwischen zwei Tests |
 | `ha_zertifikat_pruefen` | true | `false` nur bei selbstsigniertem Zertifikat |
 
@@ -186,7 +188,7 @@ verbunden ist, überwacht HA mit der zweiten Automation.
 | Problem | Ursache / Lösung |
 |---|---|
 | Fehlalarme, Störung/Entwarnung im Wechsel | Neutralleiter statt Phase an SW1 → siehe [Schaltplan](#3-schaltplan) |
-| Shelly-Log: `Home Assistant nicht erreichbar … -104: Timed out`, obwohl die Meldung ankommt | **Noch offen.** Die Meldung kommt an (HA antwortet in < 1 s mit 200), der Shelly wertet die Antwort trotzdem als Timeout und wiederholt dieselbe Meldung alle ~50 s. Harmlos, weil HA Wiederholungen anhand der Meldungs-ID verwirft. v8 (`Connection: close`) hat es nicht behoben (Test 21.12.2026). |
+| Shelly-Log: `-104: Timed out`, obwohl die Meldung ankommt | **Umgangen ab v9.** Fehler im HTTP-Client des Shelly (Firmware 1.2.2 und 1.3.3): HA antwortet in < 1 s sauber (200, `Content-Length: 0`, `Connection: close`, Verbindung wird geschlossen – geprüft am 21.12.2026), der Shelly meldet trotzdem Timeout. v9 wiederholt dann nur noch nach 2 und 10 Minuten (HA verwirft Doppelte) und wertet die Meldung danach als zugestellt. Log: `Timed out – vermutlich trotzdem angekommen`. |
 | Meldung kommt gar nicht an, Log zeigt Timeout | Internet am Heizungsstandort/zu Hause, Portfreigabe, Domain/Zertifikat prüfen. `curl -X POST https://<domain>:<port>/api/webhook/test` sollte `200` liefern. |
 | Störung wird nicht gesendet, HA-Trace endet bei „Meldung bereits verarbeitet“ | Die Meldungs-ID steht schon in `input_text.hackschnitzel_letzte_meldung`. Wert auf `reset` setzen. **Nie** IDs von Hand vorausfüllen. |
 | Keine Entwarnung / „Störung aktiv“ bleibt an | Schalter `input_boolean.hackschnitzel_storung_aktiv` auf der Verwaltungsseite ausschalten. |
