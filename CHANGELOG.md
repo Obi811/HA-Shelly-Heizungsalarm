@@ -18,6 +18,7 @@
 
 | Datum | Änderung |
 |---|---|
+| 22.12.2026 | Störung geht zusätzlich als Push-Benachrichtigung (zeitkritisch) an das Handy des Betreuers – unabhängig von WhatsApp. |
 | 22.12.2026 | **Fehler behoben:** War WhatsApp (WAHA) bei einer Störung getrennt, ging die Meldung verloren – auch nach dem Wiederverbinden kam nichts. Jetzt prüft die Automation die Antwort von WAHA. Schlägt das Senden fehl, wird der neue Helfer `input_boolean.hackschnitzel_meldung_nachholen` eingeschaltet. Sobald WhatsApp wieder verbunden ist (oder 10 min später), geht eine Nachreichung mit dem aktuellen Stand raus (Störung besteht noch / ist behoben). |
 | 21.12.2026 | Neues Skript `script.hackschnitzel_shelly_meldung` (gibt die Meldung als Ereignis weiter). Automation hat einen zusätzlichen Ereignis-Auslöser; der Webhook bleibt als Reserve. Benutzer „Shelly“ ohne Admin-Rechte mit langlebigem Token. |
 | 21.12.2026 | Doppel-Sperre: letzte 15 Meldungs-IDs in `input_text.hackschnitzel_letzte_meldung`. |

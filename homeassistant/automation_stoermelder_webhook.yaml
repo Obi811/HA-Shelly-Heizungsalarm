@@ -23,6 +23,8 @@
 #   - Erinnerungen vom Shelly: werden NICHT gesendet
 #   - Solange die Störung besteht: Erinnerung nur um 06:30 und 17:00
 #     frühestens 2 h nach Störungsbeginn
+#   - Störung zusätzlich als Push aufs Handy (notify.mobile_app_DEIN_HANDY),
+#     kommt auch an, wenn WhatsApp gerade nicht geht
 #   - Entwarnung: einmal senden; Test: immer senden
 #   - Nimmt WAHA eine Meldung nicht an (z. B. WhatsApp getrennt), merkt sich HA das
 #     und schickt eine Nachreichung, sobald input_boolean.whatsapp_waha_verbunden
@@ -118,6 +120,16 @@ actions:
         entity_id: input_datetime.hackschnitzel_storung_seit
       data:
         timestamp: '{{ now().timestamp() }}'
+    - alias: Push aufs Handy (unabhängig von WhatsApp)
+      action: notify.mobile_app_DEIN_HANDY
+      continue_on_error: true
+      data:
+        title: 🔴 Störung Hackschnitzelheizung
+        message: '{{ text }}'
+        data:
+          push:
+            interruption-level: time-sensitive
+          tag: hackschnitzel_stoerung
     - repeat:
         for_each: '{{ chat_ids }}'
         sequence:
