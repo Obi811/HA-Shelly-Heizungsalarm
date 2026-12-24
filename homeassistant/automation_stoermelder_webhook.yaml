@@ -1,4 +1,5 @@
-# Hackschnitzelheizung – Störmeldung per WhatsApp (Shelly-Webhook)
+# Hackschnitzelheizung – Störmeldung per WhatsApp (Shelly)
+# (Dateiname enthält aus historischen Gründen noch "webhook"; der Webhook selbst ist seit 24.12.2026 entfernt.)
 # In HA: Einstellungen → Automationen → Neu → ⋮ → "In YAML bearbeiten" → einfügen.
 # Voraussetzung: rest_command aus rest_command_waha.yaml (HA einmal neu starten)
 # und vier Helfer (Einstellungen → Geräte & Dienste → Helfer):
@@ -10,13 +11,15 @@
 #   input_boolean.hackschnitzel_meldung_nachholen ("Hackschnitzel Meldung nachholen")
 #     -> wird eingeschaltet, wenn WhatsApp (WAHA) eine Meldung nicht annimmt
 # Dazu das Skript aus script_hackschnitzel_shelly_meldung.yaml anlegen.
-# Platzhalter ersetzen: DEINE-WEBHOOK-ID, GRUPPEN-ID@g.us.
+# Platzhalter ersetzen: GRUPPEN-ID@g.us, notify.mobile_app_DEIN_HANDY.
 #
 # Empfang (ab Shelly-Skript v10):
-#   neu: Shelly ruft per HA-API (Token eines Benutzers OHNE Admin-Rechte)
+#   Shelly ruft per HA-API (Token eines Benutzers OHNE Admin-Rechte)
 #        script.hackschnitzel_shelly_meldung auf -> Ereignis
 #        "hackschnitzel_shelly_meldung" -> diese Automation. Kein Timeout.
-#   alt: Webhook (Shelly bis v9). Kann entfernt werden, wenn v10 läuft.
+#   Der frühere Webhook-Auslöser (Shelly bis v9) ist entfernt. Shelly-Skripte bis v9
+#   funktionieren damit nicht mehr.
+#   Die Auslöser-ID "webhook" bleibt intern (alle Zweige fragen sie ab).
 #
 # Verhalten:
 #   - Störung: sofort EINMAL senden (Doppelmeldungen vom Shelly werden verworfen)
@@ -25,26 +28,21 @@
 #     frühestens 2 h nach Störungsbeginn
 #   - Störung zusätzlich als Push aufs Handy (notify.mobile_app_DEIN_HANDY),
 #     kommt auch an, wenn WhatsApp gerade nicht geht
-#   - Entwarnung: einmal senden; Test: immer senden
+#   - Entwarnung: einmal senden, zusätzlich als Push (ersetzt die Störungs-Push,
+#     gleicher tag); Test: immer senden
 #   - Nimmt WAHA eine Meldung nicht an (z. B. WhatsApp getrennt), merkt sich HA das
 #     und schickt eine Nachreichung, sobald input_boolean.whatsapp_waha_verbunden
 #     wieder "an" ist (aus automation_waha_ueberwachung.yaml) – mit dem aktuellen
 #     Stand: Störung besteht noch / ist inzwischen behoben. Zweiter Versuch
 #     außerdem 10 min nach dem Fehlschlag.
-alias: Hackschnitzelheizung – Störmeldung per WhatsApp (Shelly-Webhook)
-description: 'Empfängt Meldungen vom Shelly i4 (POST, JSON: typ/text/standort) und schickt sie über WAHA
-  an die WhatsApp-Gruppe. Störung sofort einmal, Erinnerung nur 06:30/17:00, Entwarnung einmal, Test immer.
+alias: Hackschnitzelheizung – Störmeldung per WhatsApp (Shelly)
+description: 'Empfängt Meldungen vom Shelly i4 über script.hackschnitzel_shelly_meldung (typ/text/standort) und schickt sie über WAHA
+  an die WhatsApp-Gruppe. Störung sofort einmal, Erinnerung nur 06:30/17:00, Entwarnung einmal (auch als Push), Test immer.
   Kommt eine Meldung nicht an (WhatsApp getrennt), wird sie nachgereicht, sobald WhatsApp wieder verbunden
   ist.'
 mode: queued
 max: 20
 triggers:
-- trigger: webhook
-  id: webhook
-  webhook_id: DEINE-WEBHOOK-ID
-  allowed_methods:
-  - POST
-  local_only: false
 - trigger: event
   id: webhook
   event_type: hackschnitzel_shelly_meldung
@@ -69,8 +67,7 @@ triggers:
 variables:
   chat_ids:
   - GRUPPEN-ID@g.us
-  daten: '{{ trigger.json if (trigger.platform == ''webhook'' and trigger.json is defined) else (trigger.event.data
-    if trigger.platform == ''event'' else {}) }}'
+  daten: '{{ trigger.event.data if trigger.platform == ''event'' else {} }}'
   typ: '{{ (daten.typ if daten.typ is defined and daten.typ else (''zeitplan'' if trigger.id == ''zeitplan''
     else ''meldung'')) | string }}'
   text: '{{ (daten.text if daten.text is defined and daten.text else ''Meldung ohne Text vom Störmelder'')
@@ -196,6 +193,14 @@ actions:
       - action: input_boolean.turn_off
         target:
           entity_id: input_boolean.hackschnitzel_storung_aktiv
+      - alias: Push aufs Handy (Entwarnung)
+        action: notify.mobile_app_DEIN_HANDY
+        continue_on_error: true
+        data:
+          title: 🟢 Entwarnung Hackschnitzelheizung
+          message: '{{ text }}'
+          data:
+            tag: hackschnitzel_stoerung
       - repeat:
           for_each: '{{ chat_ids }}'
           sequence:
