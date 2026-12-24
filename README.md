@@ -277,7 +277,6 @@ homeassistant/automation_shelly_online.yaml      Anzeige „Shelly online“ (ab
 homeassistant/script_whatsapp_testnachricht.yaml
 docs/schaltplan.svg / .png                  Anschlussplan
 docs/systemuebersicht.svg / .png            Weg einer Meldung
-archiv/                                     frühere ESP32-Varianten (nicht im Einsatz)
 CHANGELOG.md                                Versionsverlauf
 ```
 

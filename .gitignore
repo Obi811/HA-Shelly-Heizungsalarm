@@ -1,11 +1,8 @@
-# fertiges Shelly-Skript mit geheimem Webhook-Link
+# fertiges Shelly-Skript mit Zugangsdaten
 shelly/*_FERTIG.js
 *_FERTIG.*
 
 # Geheimnisse
 secrets.yaml
 
-# Build-Ordner (Archiv)
-.esphome/
-.pio/
 __pycache__/
