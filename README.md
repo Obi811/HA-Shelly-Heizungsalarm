@@ -151,7 +151,7 @@ Header `Authorization: Bearer <ha_token>` und diesem Inhalt:
 ## 5. Home Assistant einrichten
 
 Alle Vorlagen liegen in [`homeassistant/`](homeassistant/). Platzhalter ersetzen:
-`DEINE-WEBHOOK-ID`, `GRUPPEN-ID@g.us`, `notify.mobile_app_DEIN_HANDY`.
+`GRUPPEN-ID@g.us`, `notify.mobile_app_DEIN_HANDY`.
 
 ### 5.1 Benutzer „Shelly“ ohne Admin-Rechte und Token anlegen
 
@@ -199,7 +199,7 @@ Einstellungen → Geräte & Dienste → Helfer:
 | Datei | Inhalt |
 |---|---|
 | `script_hackschnitzel_shelly_meldung.yaml` | **Neu ab v10:** Skript `script.hackschnitzel_shelly_meldung`. Der Shelly ruft es auf, es gibt die Meldung an die Automation weiter. Skript-ID genau so lassen. |
-| `automation_stoermelder_webhook.yaml` | Meldung vom Shelly → WhatsApp-Gruppe, Erinnerung 06:30/17:00. Reagiert auf das Skript (ab v10) **und** weiterhin auf den Webhook |
+| `automation_stoermelder_webhook.yaml` | Meldung vom Shelly → WhatsApp-Gruppe, Erinnerung 06:30/17:00. Reagiert nur auf das Skript (Shelly ab v10). Der Webhook ist seit 24.12.2026 entfernt (Dateiname historisch). |
 | `automation_waha_ueberwachung.yaml` | **zwei** Automationen: WAHA-Status alle 5 min prüfen, Push bei Ausfall |
 | `automation_shelly_online.yaml` | **Neu ab v12:** schaltet „Shelly online“ ein oder aus (15 min ohne Kontakt = aus). Nur Anzeige. |
 | `automation_push_shelly_offline.yaml` | **Neu:** Push aufs Handy, wenn der Shelly offline ist (5½ min nach „Shelly online“ = aus) und wenn er wieder online ist. `notify.mobile_app_DEIN_HANDY` anpassen. |
@@ -207,10 +207,9 @@ Einstellungen → Geräte & Dienste → Helfer:
 
 Jeweils: Einstellungen → Automationen (bzw. Skripte) → Neu → ⋮ → „In YAML bearbeiten“ → einfügen.
 
-**Webhook als Reserve:** Der Webhook-Auslöser bleibt in der Automation. Ältere Shelly-Skripte
-(bis v9) funktionieren damit weiter, und man kann die Kette ohne Token testen. Die Webhook-ID muss
-lang und zufällig sein – sie wirkt wie ein Passwort. `local_only: false` ist nötig, weil der
-Shelly von außen kommt. Wer nur noch v10 oder neuer nutzt, kann den Webhook-Auslöser löschen.
+**Kein Webhook mehr:** Der frühere Webhook-Auslöser wurde am 24.12.2026 entfernt. Damit gibt es
+keine offene Adresse ohne Anmeldung mehr, über die jemand von außen Meldungen auslösen könnte.
+Shelly-Skripte bis v9 funktionieren deshalb nicht mehr – auf v10 oder neuer aktualisieren.
 
 **Hinweis:** Home Assistant meldet dem Shelly „angekommen“, sobald das Skript gestartet ist –
 auch wenn WAHA klemmt. Die Wiederholung im Shelly greift also nur, wenn HA selbst nicht
@@ -252,7 +251,7 @@ Meldung und warum sie gesendet oder verworfen wurde.
 
 ## 8. Sicherheit und Grenzen
 
-- **Geheim halten:** Token des Benutzers „Shelly“, Webhook-ID (wirkt wie ein Passwort),
+- **Geheim halten:** Token des Benutzers „Shelly“,
   WAHA-API-Key, Gruppen-ID, eigene Domain. Nichts davon gehört in dieses Repo.
   Das Token steht nur im KVS des Shelly.
 - Der Benutzer „Shelly“ hat **keine Admin-Rechte**. Trotzdem kann er mit dem Token Geräte
@@ -304,5 +303,5 @@ eigene Admin-Zugang im Shelly liegt, gibt es einen eigenen Benutzer **ohne Admin
 gespeichert (`https%3A%2F%2F…`), der Shelly meldete daraufhin „Host not found“.
 Seit v11 bereinigt das Skript die Adresse selbst.
 
-Die Webhook-Variante bleibt als Reserve in der Automation. Den ganzen Verlauf zeigt das
+Der Webhook-Auslöser wurde am 24.12.2026 ganz entfernt. Den ganzen Verlauf zeigt das
 [CHANGELOG](CHANGELOG.md).
