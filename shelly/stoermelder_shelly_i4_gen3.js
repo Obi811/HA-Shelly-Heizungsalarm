@@ -1,6 +1,6 @@
 // =============================================================================
 //  Störmelder Hackschnitzelheizung – Skript für Shelly i4 Gen3 (auch Plus i4)
-//  Version 11
+//  Version 12
 // =============================================================================
 //
 //  Anschluss:
@@ -21,6 +21,11 @@
 //   höchstens SENDEVERSUCHE Mal (Standard 20 x 30 s = 10 Minuten).
 //   Jede Meldung hat eine eigene ID, HA verwirft Doppelte.
 //
+//  Lebenszeichen:
+//   Beim Start und alle LEBENSZEICHEN_S Sekunden meldet sich der Shelly kurz bei
+//   Home Assistant (typ "lebenszeichen"). HA zeigt damit "Shelly online" an und
+//   schickt dafür KEINE WhatsApp. Echte Meldungen haben immer Vorrang.
+//
 //  Zugang (geheim!) im Shelly unter Settings -> KVS eintragen:
 //     ha_url     https://deine-domain:PORT
 //     ha_token   Langlebiges Zugriffstoken des HA-Benutzers "shelly" (ohne Admin)
@@ -31,7 +36,7 @@
 //   http://<IP-des-Shelly>/script/1/status   -> aktueller Zustand
 // =============================================================================
 
-let VERSION = "11";
+let VERSION = "12";
 
 let CONFIG = {
   ha_url: "https://DEINE-DOMAIN:PORT",  // besser per KVS "ha_url"
@@ -46,6 +51,7 @@ let CONFIG = {
   WIEDERHOLUNG_S: 30,            // Pause zwischen zwei Sendeversuchen
   ANTWORT_TIMEOUT_S: 10,         // HA antwortet normalerweise in unter 1 s
   MAX_WARTESCHLANGE: 10,
+  LEBENSZEICHEN_S: 300,          // alle 5 min; HA zeigt nach 15 min ohne Kontakt "offline"
   TEST_SPERRE_S: 30              // Mindestabstand zwischen zwei Tests
 };
 
@@ -57,6 +63,8 @@ let warteschlange = [];
 let sendetGerade = false;
 let warteTimer = null;
 let letzteMeldung = "noch keine";
+let letzterKontakt = "noch keiner";
+let kontaktOk = null;          // null = noch nicht versucht
 let nichtZugestellt = 0;
 let letzterTest = -1000;
 let startKennung = JSON.stringify(Math.floor(Math.random() * 1000000));
@@ -132,6 +140,27 @@ function abschliessen(m, ergebnis) {
   planeNaechste(1000);
 }
 
+// Startet das HA-Skript. Es läuft immer nur ein Aufruf gleichzeitig.
+function haAufrufen(variablen, fertig) {
+  sendetGerade = true;
+  let params = {
+    method: "POST",
+    url: CONFIG.ha_url + "/api/services/script/turn_on",
+    headers: { "Content-Type": "application/json",
+               "Authorization": "Bearer " + CONFIG.ha_token },
+    body: JSON.stringify({ entity_id: CONFIG.ha_skript, variables: variablen }),
+    timeout: CONFIG.ANTWORT_TIMEOUT_S
+  };
+  if (!CONFIG.ha_zertifikat_pruefen) params.ssl_ca = "*";
+
+  Shelly.call("HTTP.Request", params, function (res, err, msg) {
+    sendetGerade = false;
+    let code = (res && res.code) ? res.code : 0;
+    if (code === 200) letzterKontakt = uhrzeit();
+    fertig(code, err, msg);
+  });
+}
+
 // Sendet die erste fällige Meldung. Meldungen in der Wartepause blockieren
 // neue Meldungen nicht.
 function naechsteSenden() {
@@ -147,23 +176,8 @@ function naechsteSenden() {
   }
   if (m === null) { planeNaechste((frueheste - jetzt) * 1000 + 500); return; }
 
-  sendetGerade = true;
-  let params = {
-    method: "POST",
-    url: CONFIG.ha_url + "/api/services/script/turn_on",
-    headers: { "Content-Type": "application/json",
-               "Authorization": "Bearer " + CONFIG.ha_token },
-    body: JSON.stringify({ entity_id: CONFIG.ha_skript,
-                           variables: { id: m.id, typ: m.typ, text: m.text,
-                                        standort: CONFIG.standort } }),
-    timeout: CONFIG.ANTWORT_TIMEOUT_S
-  };
-  if (!CONFIG.ha_zertifikat_pruefen) params.ssl_ca = "*";
-
-  Shelly.call("HTTP.Request", params, function (res, err, msg) {
-    sendetGerade = false;
-    let code = (res && res.code) ? res.code : 0;
-
+  haAufrufen({ id: m.id, typ: m.typ, text: m.text, standort: CONFIG.standort },
+             function (code, err, msg) {
     if (code === 200) {
       print("An Home Assistant übergeben: " + m.typ);
       abschliessen(m, "übergeben");
@@ -187,6 +201,22 @@ function naechsteSenden() {
     }
     m.nichtVor = uptime() + CONFIG.WIEDERHOLUNG_S;
     planeNaechste(1000);
+  });
+}
+
+// ---- Lebenszeichen ----------------------------------------------------------
+// Nur ein Versuch, keine Wiederholung. Entfällt, solange Meldungen anstehen:
+// die aktualisieren den letzten Kontakt in HA ebenfalls.
+function lebenszeichen() {
+  if (!haAktiv() || sendetGerade || warteschlange.length > 0) return;
+  haAufrufen({ typ: "lebenszeichen", standort: CONFIG.standort }, function (code, err) {
+    let ok = (code === 200);
+    if (ok !== kontaktOk) {   // nur Änderungen ins Log schreiben
+      print(ok ? "Lebenszeichen: Home Assistant erreichbar"
+               : "Lebenszeichen fehlgeschlagen: " + (code ? "HTTP " + zahl(code) : zahl(err)));
+      kontaktOk = ok;
+    }
+    naechsteSenden();   // falls inzwischen eine Meldung dazugekommen ist
   });
 }
 
@@ -254,6 +284,7 @@ HTTPServer.registerEndpoint("status", function (req, res) {
     warteschlange: warteschlange.length,
     home_assistant: haAktiv() ? "eingetragen (Token ***)" : "nicht eingetragen",
     letzte_meldung: letzteMeldung,
+    letzter_kontakt: letzterKontakt,
     nicht_zugestellt: nichtZugestellt
   });
   res.send();
@@ -264,6 +295,8 @@ function starten() {
   print("Störmelder v" + VERSION + " gestartet – Home Assistant: " +
         (haAktiv() ? CONFIG.ha_url : "NICHT eingetragen"));
   if (Shelly.getComponentStatus(CONFIG.eingang).state === true) eingangGeaendert(true);
+  lebenszeichen();
+  Timer.set(CONFIG.LEBENSZEICHEN_S * 1000, true, lebenszeichen);
 }
 
 Shelly.call("KVS.Get", { key: "ha_url" }, function (r, err) {
