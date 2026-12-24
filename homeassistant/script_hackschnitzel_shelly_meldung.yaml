@@ -9,11 +9,18 @@
 #    "variables":{"id":"...","typ":"stoerung","text":"...","standort":"..."}}
 # HA antwortet mit Inhalt (JSON) -> kein "Timed out" am Shelly wie beim Webhook.
 # Das Skript gibt die Meldung nur als Ereignis an die Störmelder-Automation weiter.
+#
+# Ab Shelly-Skript v12 meldet sich der Shelly zusätzlich alle 5 Minuten mit
+# typ "lebenszeichen". Das wird NICHT weitergegeben (keine WhatsApp-Nachricht),
+# sondern setzt nur input_datetime.hackschnitzel_shelly_letzter_kontakt.
+# Diesen Helfer vorher anlegen (Datum + Uhrzeit).
 alias: Hackschnitzel – Meldung vom Shelly (API)
 description: >-
   Wird vom Shelly i4 über die HA-REST-API aufgerufen (script.turn_on mit Token
   eines Nicht-Admin-Benutzers). Gibt die Meldung als Ereignis an die
-  Störmelder-Automation weiter.
+  Störmelder-Automation weiter. Lebenszeichen (typ "lebenszeichen", ab
+  Shelly-Skript v12 alle 5 min) werden nicht weitergegeben, sie setzen nur
+  input_datetime.hackschnitzel_shelly_letzter_kontakt.
 mode: queued
 max: 20
 fields:
@@ -35,9 +42,21 @@ fields:
     selector:
       text: {}
 sequence:
-  - event: hackschnitzel_shelly_meldung
-    event_data:
-      id: "{{ id | default('') | string }}"
-      typ: "{{ typ | default('meldung') | string }}"
-      text: "{{ text | default('Meldung ohne Text vom Störmelder') | string }}"
-      standort: "{{ standort | default('') | string }}"
+  - alias: Echte Meldungen weitergeben, Lebenszeichen nicht
+    if:
+      - condition: template
+        value_template: "{{ typ | default('meldung') | string != 'lebenszeichen' }}"
+    then:
+      - event: hackschnitzel_shelly_meldung
+        event_data:
+          id: "{{ id | default('') | string }}"
+          typ: "{{ typ | default('meldung') | string }}"
+          text: "{{ text | default('Meldung ohne Text vom Störmelder') | string }}"
+          standort: "{{ standort | default('') | string }}"
+  - alias: Letzten Kontakt merken
+    action: input_datetime.set_datetime
+    continue_on_error: true
+    target:
+      entity_id: input_datetime.hackschnitzel_shelly_letzter_kontakt
+    data:
+      datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"

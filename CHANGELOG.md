@@ -4,6 +4,7 @@
 
 | Version | Datum | Änderung |
 |---|---|---|
+| v12 | 24.12.2026 | Lebenszeichen beim Start und danach alle 5 min (`typ: lebenszeichen`, **keine** WhatsApp-Nachricht). Echte Meldungen haben Vorrang. Neues Feld `letzter_kontakt` in `/status`. Bisher nur simuliert, noch nicht installiert. |
 | v11 | 21.12.2026 | Aufgeräumt, gleiche Funktion: Notfall-Sonderbehandlung für „Timed out“ entfernt (kommt mit v10 nicht mehr vor; ein Timeout wird jetzt wie jeder Verbindungsfehler wiederholt, HA verwirft Doppelte). Adresse aus dem KVS wird bereinigt (verschlüsselte Form `%3A%2F` von der Shelly-Oberfläche, Leerzeichen, unsichtbare Zeichen, `/` am Ende). Bei HTTP 401/403 kein sinnloses Wiederholen mehr. Version im Log und in `/status`. **Abschlusstest am 21.12.2026 mit Brücke: Störung (14:38) und Entwarnung (14:39) je einmal angekommen, ohne Timeout. Projekt damit fertig.** |
 | v10 | 21.12.2026 | Versand über die HA-Schnittstelle statt über den Webhook: Der Shelly startet `script.hackschnitzel_shelly_meldung` mit dem Token eines eigenen Benutzers ohne Admin-Rechte. Neue KVS-Schlüssel `ha_url` und `ha_token` (statt `ha_webhook_url`). **Das „-104: Timed out“ ist damit gelöst** – Ursache war die leere Antwort des Webhooks. Bei HTTP 401/403 Hinweis im Log. |
 | v9 | 21.12.2026 | „Timed out“ wird gesondert behandelt: nur noch 2 Sicherheits-Wiederholungen (nach 2 und 10 min), dann gilt die Meldung als zugestellt. Antwort-Timeout 10 s. Wartende Meldungen blockieren neue nicht (Störung geht sofort raus). Echte Verbindungsfehler wie bisher 20 × 30 s. Firmware 1.3.3 behebt den Shelly-Fehler nicht. |
@@ -18,6 +19,7 @@
 
 | Datum | Änderung |
 |---|---|
+| 24.12.2026 | Anzeige „Shelly online“ und „Shelly letzter Kontakt“ im Dashboard. Zwei neue Helfer (`input_datetime.hackschnitzel_shelly_letzter_kontakt`, `input_boolean.hackschnitzel_shelly_online`), neue Automation `automation_shelly_online.yaml`. Skript `script.hackschnitzel_shelly_meldung` gibt Lebenszeichen nicht weiter, sondern merkt nur den letzten Kontakt. |
 | 22.12.2026 | Störung geht zusätzlich als Push-Benachrichtigung (zeitkritisch) an das Handy des Betreuers – unabhängig von WhatsApp. |
 | 22.12.2026 | **Fehler behoben:** War WhatsApp (WAHA) bei einer Störung getrennt, ging die Meldung verloren – auch nach dem Wiederverbinden kam nichts. Jetzt prüft die Automation die Antwort von WAHA. Schlägt das Senden fehl, wird der neue Helfer `input_boolean.hackschnitzel_meldung_nachholen` eingeschaltet. Sobald WhatsApp wieder verbunden ist (oder 10 min später), geht eine Nachreichung mit dem aktuellen Stand raus (Störung besteht noch / ist behoben). |
 | 21.12.2026 | Neues Skript `script.hackschnitzel_shelly_meldung` (gibt die Meldung als Ereignis weiter). Automation hat einen zusätzlichen Ereignis-Auslöser; der Webhook bleibt als Reserve. Benutzer „Shelly“ ohne Admin-Rechte mit langlebigem Token. |

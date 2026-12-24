@@ -13,6 +13,10 @@ Zugangsschlüssel (Token) eines eigenen Benutzers **ohne Admin-Rechte** an.
 > Abschlusstest am 21.12.2026 mit Brücke an SW1: Störung und Entwarnung kamen je **genau einmal**
 > in der Gruppe an. Home Assistant hat jeweils in unter einer Sekunde geantwortet, kein „Timed out“ mehr.
 
+> 🆕 **v12 ist fertig, aber noch nicht installiert** (Stand 24.12.2026). Der Shelly meldet sich
+> damit zusätzlich alle 5 Minuten bei Home Assistant, und das Dashboard zeigt „Shelly online“
+> bzw. „offline“. Bisher nur am Rechner simuliert, noch nicht auf dem echten Shelly getestet.
+
 ![Systemübersicht](docs/systemuebersicht.svg)
 
 ---
@@ -41,6 +45,7 @@ Zugangsschlüssel (Token) eines eigenen Benutzers **ohne Admin-Rechte** an.
 | Alarmlampe länger als **30 s** aus | 🟢 **Entwarnung** mit Dauer der Störung – einmal |
 | Button „WhatsApp-Testnachricht senden“ im Dashboard | ℹ️ Testnachricht (prüft HA → WAHA → WhatsApp) |
 | WhatsApp-Verbindung (WAHA) länger als 10 min weg | Push-Meldung aufs Handy des Betreuers, täglich 18:00 erneut |
+| Lebenszeichen vom Shelly (ab v12) alle **5 min** | Anzeige „Shelly online“ im Dashboard. Nach **15 min** ohne Kontakt geht sie aus. Es wird **keine** Nachricht verschickt. |
 
 Kurzes Flackern der Lampe wird ignoriert (Entprellung). Ist Home Assistant nicht erreichbar,
 versucht der Shelly es alle 30 s erneut, höchstens 20-mal (≈ 10 Minuten).
@@ -109,7 +114,7 @@ Beispiel aus dem Test am 21.12.2026:
 
    Das Token gehört **nur** in den KVS, nie ins Skript. Der KVS-Wert hat Vorrang vor dem Skript.
 5. **Run on startup** aktivieren und **Start** drücken.
-   Im Log erscheint: `Störmelder v11 gestartet – Home Assistant: https://…` (mit der eingetragenen
+   Im Log erscheint: `Störmelder v12 gestartet – Home Assistant: https://…` (mit der eingetragenen
    Adresse). Steht dort `NICHT eingetragen`, fehlt `ha_url` oder `ha_token`.
    Hinweis: Die Shelly-Oberfläche speichert die Adresse manchmal verschlüsselt (`https%3A%2F%2F…`).
    Das Skript korrigiert das ab v11 selbst, ebenso Leerzeichen und einen `/` am Ende.
@@ -127,17 +132,18 @@ Einstellungen im Skript (`CONFIG`):
 | `ha_skript` | `script.hackschnitzel_shelly_meldung` | Skript in HA, das der Shelly aufruft |
 | `TEST_SPERRE_S` | 30 | Mindestabstand zwischen zwei Tests |
 | `MAX_WARTESCHLANGE` | 10 | so viele Meldungen hält der Shelly höchstens zurück |
+| `LEBENSZEICHEN_S` | 300 | alle so viele Sekunden meldet sich der Shelly bei HA (ab v12) |
 | `ha_zertifikat_pruefen` | true | `false` nur bei selbstsigniertem Zertifikat |
 
 Browser-Adressen am Shelly (Skript-Nummer meist 1):
 
 - `http://<IP>/script/1/status` – Zustand als JSON (`version`, `stoerung`, `eingang_roh`, `warteschlange`,
-  `home_assistant`, `letzte_meldung`, `nicht_zugestellt`). Das Token wird dort nie angezeigt.
+  `home_assistant`, `letzte_meldung`, `letzter_kontakt`, `nicht_zugestellt`). Das Token wird dort nie angezeigt.
 - `http://<IP>/script/1/test` – Testnachricht über die ganze Kette **ab dem Shelly**
 
 Der Shelly sendet per `HTTP.Request` (POST) an `<ha_url>/api/services/script/turn_on` mit dem
 Header `Authorization: Bearer <ha_token>` und diesem Inhalt:
-`{"entity_id":"script.hackschnitzel_shelly_meldung","variables":{"id":"<start>-<nr>","typ":"stoerung|entwarnung|test","text":"…","standort":"…"}}`
+`{"entity_id":"script.hackschnitzel_shelly_meldung","variables":{"id":"<start>-<nr>","typ":"stoerung|entwarnung|test|lebenszeichen","text":"…","standort":"…"}}`
 
 ---
 
@@ -184,6 +190,8 @@ Einstellungen → Geräte & Dienste → Helfer:
 | `input_datetime.hackschnitzel_storung_seit` | Datum + Uhrzeit | Beginn der letzten Störung |
 | `input_text.hackschnitzel_letzte_meldung` | Text, max. 255 | letzte 15 Meldungs-IDs (Doppel-Sperre) |
 | `input_boolean.whatsapp_waha_verbunden` | Schalter | WAHA-Verbindung OK |
+| `input_datetime.hackschnitzel_shelly_letzter_kontakt` | Datum + Uhrzeit | letzter Kontakt vom Shelly (ab v12) |
+| `input_boolean.hackschnitzel_shelly_online` | Schalter | Shelly hat sich in den letzten 15 min gemeldet (ab v12) |
 
 ### 5.4 Automationen und Skripte
 
@@ -192,6 +200,7 @@ Einstellungen → Geräte & Dienste → Helfer:
 | `script_hackschnitzel_shelly_meldung.yaml` | **Neu ab v10:** Skript `script.hackschnitzel_shelly_meldung`. Der Shelly ruft es auf, es gibt die Meldung an die Automation weiter. Skript-ID genau so lassen. |
 | `automation_stoermelder_webhook.yaml` | Meldung vom Shelly → WhatsApp-Gruppe, Erinnerung 06:30/17:00. Reagiert auf das Skript (ab v10) **und** weiterhin auf den Webhook |
 | `automation_waha_ueberwachung.yaml` | **zwei** Automationen: WAHA-Status alle 5 min prüfen, Push bei Ausfall |
+| `automation_shelly_online.yaml` | **Neu ab v12:** schaltet „Shelly online“ ein oder aus (15 min ohne Kontakt = aus). Nur Anzeige. |
 | `script_whatsapp_testnachricht.yaml` | Skript + Dashboard-Button für die Testnachricht |
 
 Jeweils: Einstellungen → Automationen (bzw. Skripte) → Neu → ⋮ → „In YAML bearbeiten“ → einfügen.
@@ -232,6 +241,7 @@ erreichbar ist. Ob WAHA verbunden ist, überwacht HA mit der zweiten Automation.
 | Keine Entwarnung / „Störung aktiv“ bleibt an | Schalter `input_boolean.hackschnitzel_storung_aktiv` auf der Verwaltungsseite ausschalten. |
 | Gar nichts in WhatsApp, auch kein Test | WAHA-Session prüfen (QR-Code in WAHA neu scannen: WhatsApp → Verknüpfte Geräte). |
 | `nicht_zugestellt` > 0 im Status | HA war länger als ~10 min nicht erreichbar, Meldung wurde verworfen. |
+| „Shelly online“ ist aus | Shelly-Skript älter als v12, Skript gestoppt, Shelly ohne Strom, oder WLAN/Internet am Heizungsstandort weg. War nur Home Assistant selbst nicht erreichbar, geht die Anzeige innerhalb von etwa 5 min von selbst wieder an. |
 
 Nützlich: HA → Einstellungen → Automationen → Störmelder → **Traces** zeigt jede eingegangene
 Meldung und warum sie gesendet oder verworfen wurde.
@@ -247,6 +257,7 @@ Meldung und warum sie gesendet oder verworfen wurde.
   schalten und Skripte starten – das Token also wie ein Passwort behandeln. Die fertige Shelly-Datei mit eingetragenem Link
   (`*_FERTIG.js`) ist per `.gitignore` ausgeschlossen.
 - Ist die Steuerung komplett stromlos, ist auch der Shelly aus und meldet **nichts**.
+  Ab v12 zeigt das Dashboard das aber nach 15 min an („Shelly online“ geht aus).
 - Sind Internet oder Home Assistant länger als ~10 Minuten weg, geht die Meldung verloren.
 - Der Störmelder ersetzt keine vorgeschriebene Sicherheitseinrichtung der Heizung.
 
@@ -255,11 +266,12 @@ Meldung und warum sie gesendet oder verworfen wurde.
 ## 9. Dateien im Repo
 
 ```
-shelly/stoermelder_shelly_i4_gen3.js        Shelly-Skript v11 (Vorlage, Zugang per KVS ha_url/ha_token)
+shelly/stoermelder_shelly_i4_gen3.js        Shelly-Skript v12 (Vorlage, Zugang per KVS ha_url/ha_token)
 homeassistant/rest_command_waha.yaml        WAHA sendText + Session-Status
 homeassistant/script_hackschnitzel_shelly_meldung.yaml   Skript, das der Shelly aufruft (ab v10)
 homeassistant/automation_stoermelder_webhook.yaml
 homeassistant/automation_waha_ueberwachung.yaml
+homeassistant/automation_shelly_online.yaml      Anzeige „Shelly online“ (ab v12)
 homeassistant/script_whatsapp_testnachricht.yaml
 docs/schaltplan.svg / .png                  Anschlussplan
 docs/systemuebersicht.svg / .png            Weg einer Meldung

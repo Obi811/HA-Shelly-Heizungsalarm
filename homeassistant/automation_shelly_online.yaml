@@ -1,0 +1,40 @@
+# Hackschnitzel – Shelly online/offline (Anzeige im Dashboard)
+# In HA: Einstellungen → Automationen → Neu → ⋮ → "In YAML bearbeiten" → einfügen.
+# Voraussetzung: Shelly-Skript ab v12 (meldet sich alle 5 Minuten) und zwei Helfer
+# (Einstellungen → Geräte & Dienste → Helfer):
+#   input_datetime.hackschnitzel_shelly_letzter_kontakt  ("Shelly letzter Kontakt", Datum + Uhrzeit)
+#     -> wird vom Skript script_hackschnitzel_shelly_meldung.yaml gesetzt
+#   input_boolean.hackschnitzel_shelly_online            ("Shelly online", Schalter)
+# 900 s = 15 Minuten ohne Kontakt -> "Shelly online" geht aus.
+# Nur Anzeige, es wird nichts verschickt.
+alias: Hackschnitzel – Shelly online/offline
+description: >-
+  Schaltet input_boolean.hackschnitzel_shelly_online ein, wenn sich der Shelly in
+  den letzten 15 Minuten gemeldet hat, sonst aus. Der Shelly (Skript ab v12)
+  meldet sich alle 5 Minuten. Nur Anzeige, verschickt nichts.
+mode: queued
+max: 5
+triggers:
+  - trigger: state
+    entity_id: input_datetime.hackschnitzel_shelly_letzter_kontakt
+  - trigger: template
+    value_template: >-
+      {{ now().timestamp() - (state_attr('input_datetime.hackschnitzel_shelly_letzter_kontakt',
+         'timestamp') | float(0)) >= 900 }}
+  - trigger: homeassistant
+    event: start
+conditions: []
+actions:
+  - if:
+      - condition: template
+        value_template: >-
+          {{ now().timestamp() - (state_attr('input_datetime.hackschnitzel_shelly_letzter_kontakt',
+             'timestamp') | float(0)) < 900 }}
+    then:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.hackschnitzel_shelly_online
+    else:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.hackschnitzel_shelly_online
