@@ -45,7 +45,8 @@ Zugangsschlüssel (Token) eines eigenen Benutzers **ohne Admin-Rechte** an.
 | Alarmlampe länger als **30 s** aus | 🟢 **Entwarnung** mit Dauer der Störung – einmal |
 | Button „WhatsApp-Testnachricht senden“ im Dashboard | ℹ️ Testnachricht (prüft HA → WAHA → WhatsApp) |
 | WhatsApp-Verbindung (WAHA) länger als 10 min weg | Push-Meldung aufs Handy des Betreuers, täglich 18:00 erneut |
-| Lebenszeichen vom Shelly (ab v12) alle **5 min** | Anzeige „Shelly online“ im Dashboard. Nach **15 min** ohne Kontakt geht sie aus. Es wird **keine** Nachricht verschickt. |
+| Lebenszeichen vom Shelly (ab v12) alle **5 min** | Anzeige „Shelly online“ im Dashboard. Nach **15 min** ohne Kontakt geht sie aus. Es wird **keine** WhatsApp-Nachricht verschickt. |
+| Shelly gut **20 min** ohne Kontakt (ab v12) | ⚠️ Push-Meldung „Störmelder offline“ aufs Handy des Betreuers, danach ✅ „wieder online“. Nichts an WhatsApp. |
 
 Kurzes Flackern der Lampe wird ignoriert (Entprellung). Ist Home Assistant nicht erreichbar,
 versucht der Shelly es alle 30 s erneut, höchstens 20-mal (≈ 10 Minuten).
@@ -201,6 +202,7 @@ Einstellungen → Geräte & Dienste → Helfer:
 | `automation_stoermelder_webhook.yaml` | Meldung vom Shelly → WhatsApp-Gruppe, Erinnerung 06:30/17:00. Reagiert auf das Skript (ab v10) **und** weiterhin auf den Webhook |
 | `automation_waha_ueberwachung.yaml` | **zwei** Automationen: WAHA-Status alle 5 min prüfen, Push bei Ausfall |
 | `automation_shelly_online.yaml` | **Neu ab v12:** schaltet „Shelly online“ ein oder aus (15 min ohne Kontakt = aus). Nur Anzeige. |
+| `automation_push_shelly_offline.yaml` | **Neu:** Push aufs Handy, wenn der Shelly offline ist (5½ min nach „Shelly online“ = aus) und wenn er wieder online ist. `notify.mobile_app_DEIN_HANDY` anpassen. |
 | `script_whatsapp_testnachricht.yaml` | Skript + Dashboard-Button für die Testnachricht |
 
 Jeweils: Einstellungen → Automationen (bzw. Skripte) → Neu → ⋮ → „In YAML bearbeiten“ → einfügen.
@@ -271,6 +273,7 @@ homeassistant/rest_command_waha.yaml        WAHA sendText + Session-Status
 homeassistant/script_hackschnitzel_shelly_meldung.yaml   Skript, das der Shelly aufruft (ab v10)
 homeassistant/automation_stoermelder_webhook.yaml
 homeassistant/automation_waha_ueberwachung.yaml
+homeassistant/automation_push_shelly_offline.yaml   Push bei Shelly offline/online
 homeassistant/automation_shelly_online.yaml      Anzeige „Shelly online“ (ab v12)
 homeassistant/script_whatsapp_testnachricht.yaml
 docs/schaltplan.svg / .png                  Anschlussplan

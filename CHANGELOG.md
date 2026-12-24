@@ -19,6 +19,7 @@
 
 | Datum | Änderung |
 |---|---|
+| 24.12.2026 | Push aufs Handy, wenn der Shelly offline ist (gut 20 min ohne Kontakt) und wenn er wieder online ist. Neue Automation `automation_push_shelly_offline.yaml`. Keine Fehlalarme nach HA-Neustart (5½ min Wartezeit). Nichts an WhatsApp. |
 | 24.12.2026 | Anzeige „Shelly online“ und „Shelly letzter Kontakt“ im Dashboard. Zwei neue Helfer (`input_datetime.hackschnitzel_shelly_letzter_kontakt`, `input_boolean.hackschnitzel_shelly_online`), neue Automation `automation_shelly_online.yaml`. Skript `script.hackschnitzel_shelly_meldung` gibt Lebenszeichen nicht weiter, sondern merkt nur den letzten Kontakt. |
 | 22.12.2026 | Störung geht zusätzlich als Push-Benachrichtigung (zeitkritisch) an das Handy des Betreuers – unabhängig von WhatsApp. |
 | 22.12.2026 | **Fehler behoben:** War WhatsApp (WAHA) bei einer Störung getrennt, ging die Meldung verloren – auch nach dem Wiederverbinden kam nichts. Jetzt prüft die Automation die Antwort von WAHA. Schlägt das Senden fehl, wird der neue Helfer `input_boolean.hackschnitzel_meldung_nachholen` eingeschaltet. Sobald WhatsApp wieder verbunden ist (oder 10 min später), geht eine Nachreichung mit dem aktuellen Stand raus (Störung besteht noch / ist behoben). |

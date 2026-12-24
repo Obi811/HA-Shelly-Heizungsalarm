@@ -1,0 +1,63 @@
+# Hackschnitzel – Push bei Shelly offline/online
+# In HA: Einstellungen → Automationen → Neu → ⋮ → "In YAML bearbeiten" → einfügen.
+# Voraussetzung: automation_shelly_online.yaml (Helfer input_boolean.hackschnitzel_shelly_online).
+# notify.mobile_app_DEIN_HANDY durch den eigenen Dienst der HA-Companion-App ersetzen.
+# Offline-Push: "Shelly online" ist 5½ min aus (also gut 20 min ohne Kontakt).
+#   Die Wartezeit verhindert Fehlalarme nach einem HA-Neustart (der Shelly meldet sich alle 5 min).
+# Online-Push: nur wenn er vorher mindestens 5½ min offline war (also nach einem Offline-Push).
+# Es geht nichts an WhatsApp.
+alias: Hackschnitzel – Push bei Shelly offline/online
+description: >-
+  Push aufs Handy, wenn der Shelly-Störmelder nicht mehr erreichbar ist und wenn er
+  danach wieder online ist. Nichts an WhatsApp.
+mode: queued
+max: 5
+triggers:
+  - trigger: state
+    entity_id: input_boolean.hackschnitzel_shelly_online
+    from: "on"
+    to: "off"
+    for:
+      minutes: 5
+      seconds: 30
+    id: offline
+  - trigger: state
+    entity_id: input_boolean.hackschnitzel_shelly_online
+    from: "off"
+    to: "on"
+    id: online
+conditions: []
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: offline
+        sequence:
+          - action: notify.mobile_app_DEIN_HANDY
+            continue_on_error: true
+            data:
+              title: "⚠️ Störmelder Hackschnitzel offline"
+              message: >-
+                Der Shelly-Störmelder meldet sich nicht mehr (letzter Kontakt:
+                {{ as_timestamp(states('input_datetime.hackschnitzel_shelly_letzter_kontakt'), 0)
+                   | timestamp_custom('%d.%m. %H:%M') }} Uhr). Störungen der Heizung kommen so
+                lange NICHT an. Mögliche Ursache: Strom oder Internet im Heizungshaus weg.
+              data:
+                tag: hackschnitzel_shelly_status
+                push:
+                  interruption-level: time-sensitive
+      - conditions:
+          - condition: trigger
+            id: online
+          - condition: template
+            value_template: "{{ (now() - trigger.from_state.last_changed).total_seconds() >= 330 }}"
+        sequence:
+          - action: notify.mobile_app_DEIN_HANDY
+            continue_on_error: true
+            data:
+              title: "✅ Störmelder Hackschnitzel wieder online"
+              message: >-
+                Der Shelly-Störmelder meldet sich wieder ({{ now().strftime('%H:%M') }} Uhr).
+                Störungen kommen wieder an.
+              data:
+                tag: hackschnitzel_shelly_status
