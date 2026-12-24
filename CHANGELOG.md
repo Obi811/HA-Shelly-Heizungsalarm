@@ -19,6 +19,7 @@
 
 | Datum | Änderung |
 |---|---|
+| 24.12.2026 | Ordner `archiv/` entfernt (frühere ESP32-Varianten mit ESPHome/Arduino, nicht im Einsatz). In der Git-Historie bleiben sie erhalten (z. B. Tag v11). |
 | 24.12.2026 | Aufgeräumt: `automation_stoermelder_webhook.yaml` heißt jetzt `automation_stoermelder.yaml` (Inhalt unverändert). Alte, bereits übernommene Branches gelöscht. In Home Assistant ändert sich nichts. |
 | 24.12.2026 | Entwarnung geht zusätzlich als Push aufs Handy des Betreuers. Gleicher `tag` wie die Störungs-Push, die Störungs-Meldung auf dem Handy wird dadurch ersetzt. |
 | 24.12.2026 | **Alter Webhook-Weg entfernt.** Die Automation reagiert nur noch auf das Skript `script.hackschnitzel_shelly_meldung` (Shelly ab v10). Keine offene Adresse ohne Anmeldung mehr. Shelly-Skripte bis v9 funktionieren nicht mehr. Name der Automation: „… (Shelly)“ statt „… (Shelly-Webhook)“. |
