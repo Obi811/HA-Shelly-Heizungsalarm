@@ -19,6 +19,7 @@
 
 | Datum | Änderung |
 |---|---|
+| 24.12.2026 | Entwarnung geht zusätzlich als Push aufs Handy des Betreuers. Gleicher `tag` wie die Störungs-Push, die Störungs-Meldung auf dem Handy wird dadurch ersetzt. |
 | 24.12.2026 | **Alter Webhook-Weg entfernt.** Die Automation reagiert nur noch auf das Skript `script.hackschnitzel_shelly_meldung` (Shelly ab v10). Keine offene Adresse ohne Anmeldung mehr. Shelly-Skripte bis v9 funktionieren nicht mehr. Name der Automation: „… (Shelly)“ statt „… (Shelly-Webhook)“. |
 | 24.12.2026 | Push aufs Handy, wenn der Shelly offline ist (gut 20 min ohne Kontakt) und wenn er wieder online ist. Neue Automation `automation_push_shelly_offline.yaml`. Keine Fehlalarme nach HA-Neustart (5½ min Wartezeit). Nichts an WhatsApp. |
 | 24.12.2026 | Anzeige „Shelly online“ und „Shelly letzter Kontakt“ im Dashboard. Zwei neue Helfer (`input_datetime.hackschnitzel_shelly_letzter_kontakt`, `input_boolean.hackschnitzel_shelly_online`), neue Automation `automation_shelly_online.yaml`. Skript `script.hackschnitzel_shelly_meldung` gibt Lebenszeichen nicht weiter, sondern merkt nur den letzten Kontakt. |

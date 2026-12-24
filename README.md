@@ -42,7 +42,7 @@ Zugangsschlüssel (Token) eines eigenen Benutzers **ohne Admin-Rechte** an.
 |---|---|
 | Alarmlampe länger als **10 s** an | 🔴 **Störung** – sofort **einmal** in die Gruppe |
 | Störung besteht weiter | 🟠 **Erinnerung** nur um **06:30** und **17:00**, frühestens 2 h nach Beginn |
-| Alarmlampe länger als **30 s** aus | 🟢 **Entwarnung** mit Dauer der Störung – einmal |
+| Alarmlampe länger als **30 s** aus | 🟢 **Entwarnung** mit Dauer der Störung – einmal, zusätzlich als Push aufs Handy des Betreuers (ersetzt dort die Störungs-Push) |
 | Button „WhatsApp-Testnachricht senden“ im Dashboard | ℹ️ Testnachricht (prüft HA → WAHA → WhatsApp) |
 | WhatsApp-Verbindung (WAHA) länger als 10 min weg | Push-Meldung aufs Handy des Betreuers, täglich 18:00 erneut |
 | Lebenszeichen vom Shelly (ab v12) alle **5 min** | Anzeige „Shelly online“ im Dashboard. Nach **15 min** ohne Kontakt geht sie aus. Es wird **keine** WhatsApp-Nachricht verschickt. |
