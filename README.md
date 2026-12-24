@@ -199,7 +199,7 @@ Einstellungen → Geräte & Dienste → Helfer:
 | Datei | Inhalt |
 |---|---|
 | `script_hackschnitzel_shelly_meldung.yaml` | **Neu ab v10:** Skript `script.hackschnitzel_shelly_meldung`. Der Shelly ruft es auf, es gibt die Meldung an die Automation weiter. Skript-ID genau so lassen. |
-| `automation_stoermelder_webhook.yaml` | Meldung vom Shelly → WhatsApp-Gruppe, Erinnerung 06:30/17:00. Reagiert nur auf das Skript (Shelly ab v10). Der Webhook ist seit 24.12.2026 entfernt (Dateiname historisch). |
+| `automation_stoermelder.yaml` | Meldung vom Shelly → WhatsApp-Gruppe, Erinnerung 06:30/17:00. Reagiert nur auf das Skript (Shelly ab v10). Der Webhook ist seit 24.12.2026 entfernt. |
 | `automation_waha_ueberwachung.yaml` | **zwei** Automationen: WAHA-Status alle 5 min prüfen, Push bei Ausfall |
 | `automation_shelly_online.yaml` | **Neu ab v12:** schaltet „Shelly online“ ein oder aus (15 min ohne Kontakt = aus). Nur Anzeige. |
 | `automation_push_shelly_offline.yaml` | **Neu:** Push aufs Handy, wenn der Shelly offline ist (5½ min nach „Shelly online“ = aus) und wenn er wieder online ist. `notify.mobile_app_DEIN_HANDY` anpassen. |
@@ -270,7 +270,7 @@ Meldung und warum sie gesendet oder verworfen wurde.
 shelly/stoermelder_shelly_i4_gen3.js        Shelly-Skript v12 (Vorlage, Zugang per KVS ha_url/ha_token)
 homeassistant/rest_command_waha.yaml        WAHA sendText + Session-Status
 homeassistant/script_hackschnitzel_shelly_meldung.yaml   Skript, das der Shelly aufruft (ab v10)
-homeassistant/automation_stoermelder_webhook.yaml
+homeassistant/automation_stoermelder.yaml
 homeassistant/automation_waha_ueberwachung.yaml
 homeassistant/automation_push_shelly_offline.yaml   Push bei Shelly offline/online
 homeassistant/automation_shelly_online.yaml      Anzeige „Shelly online“ (ab v12)
