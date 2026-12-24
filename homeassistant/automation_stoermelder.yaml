@@ -1,5 +1,5 @@
 # Hackschnitzelheizung – Störmeldung per WhatsApp (Shelly)
-# (Dateiname enthält aus historischen Gründen noch "webhook"; der Webhook selbst ist seit 24.12.2026 entfernt.)
+# (Früher automation_stoermelder_webhook.yaml; der Webhook ist seit 24.12.2026 entfernt.)
 # In HA: Einstellungen → Automationen → Neu → ⋮ → "In YAML bearbeiten" → einfügen.
 # Voraussetzung: rest_command aus rest_command_waha.yaml (HA einmal neu starten)
 # und vier Helfer (Einstellungen → Geräte & Dienste → Helfer):
