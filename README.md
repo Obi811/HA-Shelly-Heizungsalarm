@@ -17,8 +17,8 @@ Zugangsschlüssel (Token) eines eigenen Benutzers **ohne Admin-Rechte** an.
 > damit zusätzlich alle 5 Minuten bei Home Assistant, und das Dashboard zeigt „Shelly online“
 > bzw. „offline“. Bisher nur am Rechner simuliert, noch nicht auf dem echten Shelly getestet.
 
-> ⚠️ **Shelly am 25.12.2026 defekt** (der 10-A-Sicherungsautomat im Sicherungskasten hat ausgelöst,
-> die Sicherung auf der Shelly-Platine blieb ganz).
+> ⚠️ **Shelly am 25.12.2026 defekt** (der 10-A-Sicherungsautomat im Sicherungskasten hat ausgelöst, die
+> Gerätesicherung der Steuerung blieb ganz, der Shelly hat Brandspuren und seine Platinensicherung ist durchgebrannt).
 > Der Störmelder ist bis zum Umbau **aus**. Neu: Der Shelly hängt nicht mehr direkt am
 > Alarmausgang, sondern hinter einem **Koppelrelais** und hat eine eigene Sicherung –
 > siehe [Schaltplan](#3-schaltplan). Umbau noch nicht erfolgt (Stand 27.12.2026).
@@ -108,7 +108,8 @@ So funktioniert es: Leuchtet die Lampe, zieht das Relais an. Sein Schließer leg
 an der auch der Shelly hängt, auf SW1. Der Shelly erkennt das als „an“.
 
 > ℹ️ **Warum das Relais?** Bis 25.12.2026 hing SW1 direkt am Alarmausgang. Dann hat der 10-A-Sicherungsautomat
-> im Sicherungskasten ausgelöst und der Shelly war defekt (die Sicherung auf seiner Platine blieb ganz). Die genaue Ursache ist unklar. Mit dem Relais ist der Shelly
+> im Sicherungskasten ausgelöst. Die Gerätesicherung der Steuerung (3 A) blieb ganz, der Shelly hat
+> Brandspuren und seine Platinensicherung ist durchgebrannt. Die genaue Ursache ist unklar. Mit dem Relais ist der Shelly
 > vom Alarmausgang getrennt: Der Ausgang treibt nur noch die Relaisspule, und der Shelly hat eine
 > eigene Sicherung. Fällt er wieder aus, löst nur seine Sicherung aus und nicht der Automat im
 > Sicherungskasten – die Heizung läuft dann weiter. Dafür muss die Sicherung des Shelly deutlich
