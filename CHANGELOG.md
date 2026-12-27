@@ -37,6 +37,6 @@
 | Datum | Änderung |
 |---|---|
 | 27.12.2026 | Neuer Anschlussplan mit Koppelrelais (Finder 13.31.8.230.4300): Alarmausgang der Steuerung GM+AT2 → Relaisspule A1/A2, Schließer 11/14 legt die Dauerphase auf SW1. Shelly fest über L/N mit eigener Sicherung. Noch nicht eingebaut. |
-| 25.12.2026 | Shelly defekt: Sicherung geflogen, Platinensicherung durchgebrannt. Störmelder bis zum Umbau aus. |
+| 25.12.2026 | Shelly defekt: 10-A-Sicherungsautomat im Sicherungskasten hat ausgelöst, die Sicherung auf der Shelly-Platine blieb ganz. Störmelder bis zum Umbau aus. |
 | 21.12.2026 | Shelly-Skript v11 eingespielt, Benutzer „Shelly“ + Token im KVS. Abschlusstest mit Brücke erfolgreich. |
 | 21.12.2026 | SW1 von Neutralleiter auf geschaltete Phase umgeklemmt (Ursache der Fehlalarme). Test mit Brücke: Störung und Entwarnung kamen je einmal an. |
