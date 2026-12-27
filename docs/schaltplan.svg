@@ -1,95 +1,110 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="640" viewBox="0 0 1000 640" font-family="Arial, Helvetica, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" font-family="Arial, Helvetica, sans-serif">
   <style>
-    .t{font-size:15px;fill:#222}
-    .s{font-size:12.5px;fill:#444}
-    .h{font-size:20px;font-weight:bold;fill:#111}
     .L{stroke:#8B4513;stroke-width:3;fill:none}
-    .LA{stroke:#d62728;stroke-width:3;fill:none}
-    .N{stroke:#1f77b4;stroke-width:3;fill:none}
+    .LA{stroke:#d32f2f;stroke-width:3;fill:none}
+    .LS{stroke:#ef6c00;stroke-width:3;fill:none}
+    .N{stroke:#1565c0;stroke-width:3;fill:none}
+    .PE{stroke:#7cb342;stroke-width:3;fill:none;stroke-dasharray:10 5}
     .box{fill:#f7f7f7;stroke:#333;stroke-width:2}
-    .dot{stroke:none}
+    .t{fill:#fff;stroke:#333;stroke-width:2}
+    .dot{fill:#333}
+    .h{font-size:17px;font-weight:bold;fill:#222}
+    .s{font-size:13px;fill:#333}
+    .k{font-size:13px;font-weight:bold;fill:#222}
   </style>
-  <rect width="1000" height="640" fill="#fff"/>
-  <text x="30" y="38" class="h">Anschlussplan Störmelder – Shelly i4 Gen3 an der Heizungssteuerung</text>
-  <text x="30" y="60" class="s">Alle Leitungen führen 230 V. Arbeiten nur spannungsfrei und durch eine Elektrofachkraft.</text>
+  <rect width="1200" height="800" fill="#fff"/>
+  <text x="600" y="36" text-anchor="middle" font-size="22" font-weight="bold" fill="#222">Anschlussplan Störmelder – Steuerung → Koppelrelais → Shelly i4 Gen3</text>
+  <text x="600" y="60" text-anchor="middle" class="s">Stand 27.12.2026 · der Shelly hängt nicht mehr direkt am Alarmausgang</text>
 
   <!-- Netz -->
-  <text x="30" y="118" class="t" font-weight="bold">L</text>
-  <text x="30" y="548" class="t" font-weight="bold">N</text>
-  <line x1="50" y1="113" x2="130" y2="113" class="L"/>
-  <!-- Sicherung -->
-  <rect x="130" y="103" width="60" height="20" fill="#fff" stroke="#333" stroke-width="2"/>
-  <text x="125" y="96" class="s">vorhandene Absicherung</text>
-  <line x1="190" y1="113" x2="880" y2="113" class="L"/>
-  <line x1="50" y1="543" x2="880" y2="543" class="N"/>
+  <text x="20" y="80" class="k">Netz 230 V (Stromkreis der Steuerung)</text>
+  <path class="L" d="M60 100 H840"/>
+  <path class="N" d="M60 130 H950 V290 H980"/>
+  <path class="PE" d="M60 160 H280"/>
+  <text x="30" y="105" class="k" fill="#8B4513">L</text>
+  <text x="30" y="135" class="k" fill="#1565c0">N</text>
+  <text x="25" y="165" class="k" fill="#7cb342">PE</text>
 
   <!-- Steuerung -->
-  <rect x="230" y="150" width="250" height="300" rx="8" class="box"/>
-  <text x="315" y="175" class="t" font-weight="bold">Heizungssteuerung</text>
-  <text x="315" y="195" class="s">(Hackschnitzelheizung)</text>
-  <circle cx="300" cy="113" r="5" fill="#8B4513" class="dot"/>
-  <line x1="300" y1="113" x2="300" y2="250" class="L"/>
-  <!-- Kontakt -->
-  <line x1="300" y1="250" x2="330" y2="300" stroke="#333" stroke-width="3"/>
-  <line x1="300" y1="310" x2="300" y2="360" class="LA"/>
-  <text x="340" y="285" class="s">Alarmkontakt</text>
-  <text x="340" y="302" class="s">(schließt bei Störung)</text>
-  <line x1="300" y1="360" x2="300" y2="400" class="LA"/>
-  <text x="310" y="395" class="s" fill="#d62728">geschaltete Phase</text>
-  <text x="310" y="411" class="s" fill="#d62728">„L Alarm“</text>
+  <rect class="box" x="120" y="220" width="300" height="360" rx="8"/>
+  <text x="270" y="290" text-anchor="middle" class="h">Heizungssteuerung</text>
+  <text x="270" y="310" text-anchor="middle" class="h">GM+AT2 (Grundmodul)</text>
+  <path class="L" d="M180 100 V220"/><path class="N" d="M230 130 V220"/><path class="PE" d="M280 160 V220"/>
+  <circle class="dot" cx="180" cy="100" r="4"/><circle class="dot" cx="230" cy="130" r="4"/>
+  <circle class="t" cx="180" cy="220" r="6"/><circle class="t" cx="230" cy="220" r="6"/><circle class="t" cx="280" cy="220" r="6"/>
+  <text x="180" y="245" text-anchor="middle" class="k">L1</text><text x="230" y="245" text-anchor="middle" class="k">N</text><text x="280" y="245" text-anchor="middle" class="k">PE</text>
+  <text x="295" y="212" class="s">Versorgung 230 V</text>
+  <rect x="150" y="340" width="60" height="22" fill="#fff" stroke="#333" stroke-width="2"/>
+  <path d="M150 351 H210" stroke="#333" stroke-width="1.5"/>
+  <text x="220" y="356" class="s">Gerätesicherung 3 A flink</text>
+  <text x="270" y="395" text-anchor="middle" class="s">Ausgang ALARM →</text>
+  <circle class="t" cx="420" cy="420" r="6"/><circle class="t" cx="420" cy="480" r="6"/><circle class="t" cx="420" cy="540" r="6"/>
+  <text x="405" y="425" text-anchor="end" class="k">L1 (geschaltet)</text>
+  <text x="405" y="485" text-anchor="end" class="k">N</text>
+  <text x="405" y="545" text-anchor="end" class="k">PE</text>
 
-  <!-- Lampe -->
-  <line x1="300" y1="400" x2="300" y2="470" class="LA"/>
-  <circle cx="300" cy="490" r="20" fill="#fff8d0" stroke="#333" stroke-width="2"/>
-  <line x1="286" y1="476" x2="314" y2="504" stroke="#333" stroke-width="2"/>
-  <line x1="314" y1="476" x2="286" y2="504" stroke="#333" stroke-width="2"/>
-  <text x="330" y="487" class="t">H1 Alarmlampe</text>
-  <text x="330" y="505" class="s">(vorhanden)</text>
-  <line x1="300" y1="510" x2="300" y2="543" class="N"/>
-  <circle cx="300" cy="543" r="5" fill="#1f77b4" class="dot"/>
+  <!-- Alarmlampe -->
+  <path class="LA" d="M426 420 H614"/>
+  <path class="N" d="M426 480 H614"/>
+  <path class="LA" d="M520 420 V432"/><path class="N" d="M520 480 V468"/>
+  <circle class="dot" cx="520" cy="420" r="4"/><circle class="dot" cx="520" cy="480" r="4"/>
+  <circle cx="520" cy="450" r="18" fill="#fff8c4" stroke="#333" stroke-width="2"/>
+  <path d="M507 437 L533 463 M533 437 L507 463" stroke="#333" stroke-width="2"/>
+  <text x="520" y="392" text-anchor="middle" class="s">Alarmlampe</text>
+  <text x="520" y="408" text-anchor="middle" class="s">(bleibt wie sie ist)</text>
+  <path class="PE" d="M426 540 H470"/><text x="478" y="545" class="s">PE wird nicht gebraucht</text>
 
-  <!-- Abgriff L Alarm zum Shelly -->
-  <circle cx="300" cy="430" r="5" fill="#d62728" class="dot"/>
-  <polyline points="300,430 520,430 520,350 600,350" class="LA"/>
+  <!-- Koppelrelais -->
+  <rect class="box" x="620" y="370" width="280" height="250" rx="8"/>
+  <circle class="t" cx="620" cy="420" r="6"/><circle class="t" cx="620" cy="480" r="6"/>
+  <path class="LA" d="M626 420 H680"/><path class="N" d="M626 480 H680"/>
+  <text x="652" y="408" class="k">A1</text><text x="652" y="500" class="k">A2</text>
+  <rect x="664" y="432" width="32" height="36" fill="#fff" stroke="#333" stroke-width="2"/>
+  <path d="M680 420 V432 M680 468 V480" stroke="#333" stroke-width="2"/>
+  <text x="680" y="545" text-anchor="middle" class="s">Spule</text>
+  <text x="680" y="561" text-anchor="middle" class="s">230 V AC</text>
+  <path d="M696 450 H852" stroke="#555" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <path class="LS" d="M840 376 V430"/>
+  <path d="M840 430 L868 478" stroke="#333" stroke-width="3"/>
+  <path class="LS" d="M840 492 V520 H894"/>
+  <circle class="dot" cx="840" cy="430" r="3"/><circle class="dot" cx="840" cy="492" r="3"/>
+  <circle class="t" cx="840" cy="370" r="6"/><circle class="t" cx="900" cy="520" r="6"/>
+  <text x="852" y="392" class="k">11</text><text x="880" y="508" class="k">14</text>
+  <text x="800" y="485" class="s" text-anchor="end">Schließer</text>
+  <text x="760" y="590" text-anchor="middle" class="h">Koppelrelais</text>
+  <text x="760" y="609" text-anchor="middle" class="s">Finder 13.31.8.230.4300</text>
+
+  <!-- Sicherung + Dauerphase Shelly -->
+  <path class="L" d="M840 100 V190"/>
+  <rect x="828" y="190" width="24" height="50" fill="#fff" stroke="#333" stroke-width="2"/>
+  <path d="M840 190 V240" stroke="#333" stroke-width="1.5"/>
+  <path class="L" d="M840 240 V364"/>
+  <path class="L" d="M840 330 H974"/>
+  <circle class="dot" cx="840" cy="100" r="4"/><circle class="dot" cx="840" cy="330" r="4"/>
+  <text x="820" y="205" text-anchor="end" class="k">eigene Sicherung</text>
+  <text x="820" y="222" text-anchor="end" class="s">nur für den Shelly</text>
+  <text x="820" y="239" text-anchor="end" class="s">(Wert legt die Fachkraft fest)</text>
+  <text x="860" y="322" class="s">Dauerphase</text>
 
   <!-- Shelly -->
-  <rect x="600" y="230" width="300" height="230" rx="10" fill="#e9e9e9" stroke="#333" stroke-width="2"/>
-  <text x="660" y="420" class="h">Shelly i4 Gen3</text>
-  <text x="660" y="442" class="s">Skript „Störmelder“ v8</text>
-  <!-- Klemmen -->
-  <g class="t">
-    <rect x="612" y="300" width="276" height="34" fill="#fff" stroke="#333"/>
-    <circle cx="632" cy="317" r="10" fill="#fff" stroke="#333"/>
-    <circle cx="671" cy="317" r="10" fill="#fff" stroke="#333"/>
-    <circle cx="710" cy="317" r="10" fill="#fff" stroke="#333"/>
-    <circle cx="749" cy="317" r="10" fill="#fff" stroke="#333"/>
-    <circle cx="788" cy="317" r="10" fill="#fff" stroke="#333"/>
-    <circle cx="827" cy="317" r="10" fill="#fff" stroke="#333"/>
-    <circle cx="866" cy="317" r="10" fill="#fff" stroke="#333"/>
-    <text x="616" y="358" class="s">SW4</text>
-    <text x="655" y="358" class="s">SW3</text>
-    <text x="694" y="358" class="s">SW2</text>
-    <text x="734" y="358" class="s" font-weight="bold">SW1</text>
-    <text x="784" y="358" class="s">L</text>
-    <text x="823" y="358" class="s">L</text>
-    <text x="861" y="358" class="s">N</text>
-  </g>
-  <text x="620" y="385" class="s">SW2–SW4 frei</text>
-  <text x="776" y="385" class="s">L–L intern gebrückt</text>
-  <!-- SW1 Leitung -->
-  <polyline points="600,350 600,270 749,270 749,307" class="LA"/>
-  <!-- L -->
-  <circle cx="827" cy="113" r="5" fill="#8B4513" class="dot"/>
-  <line x1="827" y1="113" x2="827" y2="307" class="L"/>
-  <!-- N -->
-  <circle cx="866" cy="543" r="5" fill="#1f77b4" class="dot"/>
-  <polyline points="866,543 866,500 940,500 940,200 866,200 866,307" class="N"/>
+  <rect class="box" x="980" y="260" width="180" height="360" rx="8"/>
+  <text x="1070" y="390" text-anchor="middle" class="h">Shelly i4 Gen3</text>
+  <text x="1070" y="410" text-anchor="middle" class="s">110–240 V AC</text>
+  <circle class="t" cx="980" cy="290" r="6"/><circle class="t" cx="980" cy="330" r="6"/>
+  <circle class="t" cx="980" cy="520" r="6"/><circle class="t" cx="980" cy="550" r="6"/>
+  <circle class="t" cx="980" cy="575" r="6"/><circle class="t" cx="980" cy="600" r="6"/>
+  <text x="995" y="295" class="k">N</text><text x="995" y="335" class="k">L</text>
+  <text x="995" y="525" class="k">SW1 (Alarm)</text>
+  <text x="995" y="555" class="s">SW2 frei</text><text x="995" y="580" class="s">SW3 frei</text><text x="995" y="605" class="s">SW4 frei</text>
+  <path class="LS" d="M906 520 H974"/>
+  <text x="940" y="512" text-anchor="middle" class="s">L bei Alarm</text>
 
-  <!-- Legende -->
-  <g transform="translate(30,585)">
-    <line x1="0" y1="0" x2="40" y2="0" class="L"/><text x="48" y="5" class="s">L (Phase, Dauerstrom)</text>
-    <line x1="220" y1="0" x2="260" y2="0" class="LA"/><text x="268" y="5" class="s">L Alarm (nur bei Störung 230 V)</text>
-    <line x1="500" y1="0" x2="540" y2="0" class="N"/><text x="548" y="5" class="s">N (Neutralleiter)</text>
-  </g>
-  <text x="30" y="620" class="s" font-weight="bold" fill="#d62728">Wichtig: SW1 nur an die geschaltete Phase derselben Phase wie L am Shelly – niemals den Neutralleiter an SW1 (sonst Fehlalarme).</text>
+  <!-- Hinweise -->
+  <rect x="20" y="645" width="1160" height="140" rx="8" fill="#fffbe6" stroke="#e0b000" stroke-width="1.5"/>
+  <text x="35" y="670" class="k">So funktioniert es:</text>
+  <text x="35" y="690" class="s">• Leuchtet die Alarmlampe, liegt auch an der Relaisspule (A1/A2) Spannung an. Das Relais zieht an und der Schließer (11/14) legt die Dauerphase auf SW1.</text>
+  <text x="35" y="710" class="s">• Der Shelly bekommt L und N fest über eine eigene Sicherung, nicht über den Alarmausgang. SW1 bekommt so immer dieselbe Phase wie L – kein „schwebender“ Eingang mehr.</text>
+  <text x="35" y="730" class="s">• Klemmenbezeichnungen am Relais (A1, A2, 11, 14) vor dem Anschluss mit dem Aufdruck am Gehäuse vergleichen. Klemmen der Steuerung laut Schaltplan im Gehäuse.</text>
+  <text x="35" y="752" class="k" fill="#b00020">Achtung 230 V: Anschluss nur spannungsfrei und durch eine Elektrofachkraft.</text>
+  <text x="35" y="772" class="s">Farben: braun = Dauerphase, rot = Alarm-Phase der Steuerung, orange = Phase über den Relaiskontakt, blau = Neutralleiter, grün gestrichelt = Schutzleiter.</text>
 </svg>

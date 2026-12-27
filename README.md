@@ -17,6 +17,11 @@ Zugangsschlüssel (Token) eines eigenen Benutzers **ohne Admin-Rechte** an.
 > damit zusätzlich alle 5 Minuten bei Home Assistant, und das Dashboard zeigt „Shelly online“
 > bzw. „offline“. Bisher nur am Rechner simuliert, noch nicht auf dem echten Shelly getestet.
 
+> ⚠️ **Shelly am 25.12.2026 defekt** (Sicherung geflogen, Platinensicherung durchgebrannt).
+> Der Störmelder ist bis zum Umbau **aus**. Neu: Der Shelly hängt nicht mehr direkt am
+> Alarmausgang, sondern hinter einem **Koppelrelais** und hat eine eigene Sicherung –
+> siehe [Schaltplan](#3-schaltplan). Umbau noch nicht erfolgt (Stand 27.12.2026).
+
 ![Systemübersicht](docs/systemuebersicht.svg)
 
 ---
@@ -68,6 +73,8 @@ Beispiel aus dem Test am 21.12.2026:
 | Teil | Hinweis |
 |---|---|
 | Shelly i4 Gen3 (oder Plus i4) | Versorgung 110–240 V AC, 4 Eingänge, nur **SW1** wird genutzt |
+| Koppelrelais Finder 13.31.8.230.4300 (oder gleichwertig) | Spule 230 V AC (A1/A2), monostabil, 1 Schließer 12 A, passt in eine Unterputz-/Schalterdose |
+| Eigene Sicherung für den Shelly | z. B. Feinsicherung im Halter oder kleiner Leitungsschutzschalter – den Wert legt die Elektrofachkraft fest |
 | Unterputz-/Verteilerdose oder Hutschienen-Adapter | berührungssicher, alles liegt auf 230 V |
 | WLAN am Heizungsstandort | mit Internetzugang |
 | Home Assistant, von außen per HTTPS erreichbar | Domain + Port, gültiges Zertifikat |
@@ -83,17 +90,32 @@ Beispiel aus dem Test am 21.12.2026:
 
 (PNG-Version: [docs/schaltplan.png](docs/schaltplan.png))
 
-| Shelly-Klemme | Anschluss |
-|---|---|
-| **L** | Phase (Dauerstrom) aus demselben Stromkreis wie die Steuerung |
-| **N** | Neutralleiter |
-| **SW1** | **geschaltete Phase** zur Alarmlampe („L Alarm“) – parallel zur Lampe abgegriffen |
-| SW2–SW4 | frei |
+Die Heizungssteuerung ist eine **GM+AT2** (Grundmodul). Die Alarmlampe hängt dort am
+**Ausgang ALARM** zwischen **L1** (geschaltet) und **N**. Die genaue Lage der Klemmen steht im
+Schaltplan im Gehäuse der Steuerung.
 
-> ⚠️ **SW1 braucht die Phase, nicht den Neutralleiter.** Die Eingänge des Shelly erkennen
-> „an“, wenn dort dieselbe Phase wie an L anliegt. Hängt der Neutralleiter der Lampe an SW1,
-> „schwebt“ der Eingang und es gibt Fehlalarme (genau das war bis 21.12.2026 die Ursache).
-> Die beiden L-Klemmen sind im Shelly verbunden – eine genügt.
+| Von | Nach | Zweck |
+|---|---|---|
+| Steuerung ALARM **L1** | Relais **A1** | Spule, parallel zur Alarmlampe |
+| Steuerung ALARM **N** | Relais **A2** | Spule, parallel zur Alarmlampe |
+| Dauerphase **L** über eigene Sicherung | Shelly **L** und Relais **11** | Versorgung Shelly + Kontakt |
+| Relais **14** | Shelly **SW1** | Phase bei Alarm |
+| Neutralleiter **N** | Shelly **N** | Versorgung Shelly |
+| – | Shelly SW2–SW4 | frei |
+
+So funktioniert es: Leuchtet die Lampe, zieht das Relais an. Sein Schließer legt die Phase,
+an der auch der Shelly hängt, auf SW1. Der Shelly erkennt das als „an“.
+
+> ℹ️ **Warum das Relais?** Bis 25.12.2026 hing SW1 direkt am Alarmausgang. Dann ist die Sicherung
+> geflogen und der Shelly war defekt. Die genaue Ursache ist unklar. Mit dem Relais ist der Shelly
+> vom Alarmausgang getrennt: Der Ausgang treibt nur noch die Relaisspule, und der Shelly hat eine
+> eigene Sicherung. Fällt er wieder aus, fliegt nur seine Sicherung, nicht die der Steuerung.
+
+> ⚠️ **SW1 braucht dieselbe Phase wie L.** Deshalb kommen Shelly-L und Relais-Klemme 11 vom selben
+> Draht. Ein Neutralleiter an SW1 lässt den Eingang „schweben“ und gibt Fehlalarme
+> (das war bis 21.12.2026 die Ursache). Die beiden L-Klemmen im Shelly sind verbunden – eine genügt.
+
+> ℹ️ Relais-Klemmen (A1, A2, 11, 14) vor dem Anschluss mit dem Aufdruck am Gehäuse vergleichen.
 
 > ⚠️ **230 V:** Anschluss nur spannungsfrei und durch eine Elektrofachkraft.
 
@@ -232,7 +254,8 @@ erreichbar ist. Ob WAHA verbunden ist, überwacht HA mit der zweiten Automation.
 
 | Problem | Ursache / Lösung |
 |---|---|
-| Fehlalarme, Störung/Entwarnung im Wechsel | Neutralleiter statt Phase an SW1 → siehe [Schaltplan](#3-schaltplan) |
+| Fehlalarme, Störung/Entwarnung im Wechsel | SW1 bekommt keine saubere Phase (z. B. Neutralleiter statt Phase, oder Relais-Kontakt 11 nicht an derselben Phase wie Shelly-L) → siehe [Schaltplan](#3-schaltplan) |
+| Keine Störung, obwohl die Lampe leuchtet | Relais zieht nicht an (A1/A2 prüfen) oder Kontakt 11/14 falsch angeschlossen. Eigene Sicherung des Shelly prüfen. |
 | Shelly-Log: `-104: Timed out`, obwohl die Meldung ankommt | **Gelöst ab v10.** Ursache: Der Webhook antwortet mit einer leeren Antwort (`Content-Length: 0`). Damit kommt der Shelly nicht klar (Firmware 1.2.2 und 1.3.3) und meldet nach Ablauf der Wartezeit „Timed out“. v10 ruft stattdessen ein Skript über die HA-Schnittstelle auf – dort antwortet HA mit Inhalt, und der Fehler tritt nicht mehr auf. Wer noch v9 nutzt: dort wird nach „Timed out“ nur noch zweimal wiederholt. |
 | Shelly-Log: `Token falsch oder ohne Recht (HTTP 401)` | `ha_token` im KVS fehlt, ist falsch oder wurde gelöscht → neues Token anlegen (5.1), eintragen, Skript neu starten. Ab v11 wird die Meldung dann nicht wiederholt, sondern gleich als „nicht zugestellt“ gezählt. |
 | Shelly-Log: `HTTP 400` oder `HTTP 404` | Skript `script.hackschnitzel_shelly_meldung` fehlt in HA oder hat eine andere ID (5.4). |
@@ -257,6 +280,8 @@ Meldung und warum sie gesendet oder verworfen wurde.
 - Der Benutzer „Shelly“ hat **keine Admin-Rechte**. Trotzdem kann er mit dem Token Geräte
   schalten und Skripte starten – das Token also wie ein Passwort behandeln. Die fertige Shelly-Datei mit eingetragenem Link
   (`*_FERTIG.js`) ist per `.gitignore` ausgeschlossen.
+- Der Shelly wird **nicht** über den Alarmausgang versorgt, sondern fest über L/N mit eigener
+  Sicherung. Das Koppelrelais trennt ihn vom Alarmausgang (seit dem Defekt am 25.12.2026).
 - Ist die Steuerung komplett stromlos, ist auch der Shelly aus und meldet **nichts**.
   Ab v12 zeigt das Dashboard das aber nach 15 min an („Shelly online“ geht aus).
 - Sind Internet oder Home Assistant länger als ~10 Minuten weg, geht die Meldung verloren.
@@ -275,7 +300,7 @@ homeassistant/automation_waha_ueberwachung.yaml
 homeassistant/automation_push_shelly_offline.yaml   Push bei Shelly offline/online
 homeassistant/automation_shelly_online.yaml      Anzeige „Shelly online“ (ab v12)
 homeassistant/script_whatsapp_testnachricht.yaml
-docs/schaltplan.svg / .png                  Anschlussplan
+docs/schaltplan.svg / .png                  Anschlussplan (Steuerung → Koppelrelais → Shelly)
 docs/systemuebersicht.svg / .png            Weg einer Meldung
 CHANGELOG.md                                Versionsverlauf
 ```
