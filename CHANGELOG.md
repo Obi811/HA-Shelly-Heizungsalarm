@@ -4,7 +4,7 @@
 
 | Version | Datum | Änderung |
 |---|---|---|
-| v12 | 24.12.2026 | Lebenszeichen beim Start und danach alle 5 min (`typ: lebenszeichen`, **keine** WhatsApp-Nachricht). Echte Meldungen haben Vorrang. Neues Feld `letzter_kontakt` in `/status`. Bisher nur simuliert, noch nicht installiert. |
+| v12 | 24.12.2026 | Lebenszeichen beim Start und danach alle 5 min (`typ: lebenszeichen`, **keine** WhatsApp-Nachricht). Echte Meldungen haben Vorrang. Neues Feld `letzter_kontakt` in `/status`. Seit 31.12.2026 im Einsatz. |
 | v11 | 21.12.2026 | Aufgeräumt, gleiche Funktion: Notfall-Sonderbehandlung für „Timed out“ entfernt (kommt mit v10 nicht mehr vor; ein Timeout wird jetzt wie jeder Verbindungsfehler wiederholt, HA verwirft Doppelte). Adresse aus dem KVS wird bereinigt (verschlüsselte Form `%3A%2F` von der Shelly-Oberfläche, Leerzeichen, unsichtbare Zeichen, `/` am Ende). Bei HTTP 401/403 kein sinnloses Wiederholen mehr. Version im Log und in `/status`. **Abschlusstest am 21.12.2026 mit Brücke: Störung (14:38) und Entwarnung (14:39) je einmal angekommen, ohne Timeout. Projekt damit fertig.** |
 | v10 | 21.12.2026 | Versand über die HA-Schnittstelle statt über den Webhook: Der Shelly startet `script.hackschnitzel_shelly_meldung` mit dem Token eines eigenen Benutzers ohne Admin-Rechte. Neue KVS-Schlüssel `ha_url` und `ha_token` (statt `ha_webhook_url`). **Das „-104: Timed out“ ist damit gelöst** – Ursache war die leere Antwort des Webhooks. Bei HTTP 401/403 Hinweis im Log. |
 | v9 | 21.12.2026 | „Timed out“ wird gesondert behandelt: nur noch 2 Sicherheits-Wiederholungen (nach 2 und 10 min), dann gilt die Meldung als zugestellt. Antwort-Timeout 10 s. Wartende Meldungen blockieren neue nicht (Störung geht sofort raus). Echte Verbindungsfehler wie bisher 20 × 30 s. Firmware 1.3.3 behebt den Shelly-Fehler nicht. |
@@ -19,6 +19,7 @@
 
 | Datum | Änderung |
 |---|---|
+| 31.12.2026 | README aufgeräumt: Stand „v12 im Einsatz“, Hinweis auf den Defekt entfernt, veraltete „ab v12“-Hinweise gekürzt. |
 | 24.12.2026 | Ordner `archiv/` entfernt (frühere ESP32-Varianten mit ESPHome/Arduino, nicht im Einsatz). In der Git-Historie bleiben sie erhalten (z. B. Tag v11). |
 | 24.12.2026 | Aufgeräumt: `automation_stoermelder_webhook.yaml` heißt jetzt `automation_stoermelder.yaml` (Inhalt unverändert). Alte, bereits übernommene Branches gelöscht. In Home Assistant ändert sich nichts. |
 | 24.12.2026 | Entwarnung geht zusätzlich als Push aufs Handy des Betreuers. Gleicher `tag` wie die Störungs-Push, die Störungs-Meldung auf dem Handy wird dadurch ersetzt. |
@@ -36,7 +37,8 @@
 
 | Datum | Änderung |
 |---|---|
-| 27.12.2026 | Neuer Anschlussplan mit Koppelrelais (Finder 13.31.8.230.4300): Alarmausgang der Steuerung GM+AT2 → Relaisspule A1/A2, Schließer 11/14 legt die Dauerphase auf SW1. Shelly fest über L/N mit eigener Sicherung. Noch nicht eingebaut. |
+| 31.12.2026 | Ersatz-Shelly mit Koppelrelais und eigener Sicherung eingebaut, Skript v12 eingespielt, neues Token im KVS. Lebenszeichen kommen alle 5 min an, „Shelly online“ ist an. Störmelder wieder in Betrieb. |
+| 27.12.2026 | Neuer Anschlussplan mit Koppelrelais (Finder 13.31.8.230.4300): Alarmausgang der Steuerung GM+AT2 → Relaisspule A1/A2, Schließer 11/14 legt die Dauerphase auf SW1. Shelly fest über L/N mit eigener Sicherung. |
 | 25.12.2026 | Shelly defekt: 10-A-Sicherungsautomat im Sicherungskasten hat ausgelöst. Gerätesicherung der Steuerung (3 A) ganz, Shelly mit Brandspuren, Platinensicherung durchgebrannt. Störmelder bis zum Umbau aus. |
 | 21.12.2026 | Shelly-Skript v11 eingespielt, Benutzer „Shelly“ + Token im KVS. Abschlusstest mit Brücke erfolgreich. |
 | 21.12.2026 | SW1 von Neutralleiter auf geschaltete Phase umgeklemmt (Ursache der Fehlalarme). Test mit Brücke: Störung und Entwarnung kamen je einmal an. |
