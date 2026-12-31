@@ -9,19 +9,11 @@ Der Shelly erreicht Home Assistant deshalb über das Internet (HTTPS).
 Er ruft dafür ein kleines Skript in Home Assistant auf und meldet sich mit dem
 Zugangsschlüssel (Token) eines eigenen Benutzers **ohne Admin-Rechte** an.
 
-> ✅ **Stand: fertig und im Einsatz** (Shelly-Skript **v11**, seit 21.12.2026).
-> Abschlusstest am 21.12.2026 mit Brücke an SW1: Störung und Entwarnung kamen je **genau einmal**
-> in der Gruppe an. Home Assistant hat jeweils in unter einer Sekunde geantwortet, kein „Timed out“ mehr.
-
-> 🆕 **v12 ist fertig, aber noch nicht installiert** (Stand 24.12.2026). Der Shelly meldet sich
-> damit zusätzlich alle 5 Minuten bei Home Assistant, und das Dashboard zeigt „Shelly online“
-> bzw. „offline“. Bisher nur am Rechner simuliert, noch nicht auf dem echten Shelly getestet.
-
-> ⚠️ **Shelly am 25.12.2026 defekt** (der 10-A-Sicherungsautomat im Sicherungskasten hat ausgelöst, die
-> Gerätesicherung der Steuerung blieb ganz, der Shelly hat Brandspuren und seine Platinensicherung ist durchgebrannt).
-> Der Störmelder ist bis zum Umbau **aus**. Neu: Der Shelly hängt nicht mehr direkt am
-> Alarmausgang, sondern hinter einem **Koppelrelais** und hat eine eigene Sicherung –
-> siehe [Schaltplan](#3-schaltplan). Umbau noch nicht erfolgt (Stand 27.12.2026).
+> ✅ **Stand: im Einsatz mit Shelly-Skript v12** (seit 31.12.2026).
+> Der Shelly meldet sich alle 5 Minuten bei Home Assistant, das Dashboard zeigt „Shelly online“.
+> Seit dem Defekt am 25.12.2026 hängt er hinter einem **Koppelrelais** und hat eine eigene
+> Sicherung (siehe [Schaltplan](#3-schaltplan)). Störung und Entwarnung wurden zuletzt am
+> 21.12.2026 mit v11 getestet; der Meldeweg ist in v12 unverändert.
 
 ![Systemübersicht](docs/systemuebersicht.svg)
 
@@ -51,8 +43,8 @@ Zugangsschlüssel (Token) eines eigenen Benutzers **ohne Admin-Rechte** an.
 | Alarmlampe länger als **30 s** aus | 🟢 **Entwarnung** mit Dauer der Störung – einmal, zusätzlich als Push aufs Handy des Betreuers (ersetzt dort die Störungs-Push) |
 | Button „WhatsApp-Testnachricht senden“ im Dashboard | ℹ️ Testnachricht (prüft HA → WAHA → WhatsApp) |
 | WhatsApp-Verbindung (WAHA) länger als 10 min weg | Push-Meldung aufs Handy des Betreuers, täglich 18:00 erneut |
-| Lebenszeichen vom Shelly (ab v12) alle **5 min** | Anzeige „Shelly online“ im Dashboard. Nach **15 min** ohne Kontakt geht sie aus. Es wird **keine** WhatsApp-Nachricht verschickt. |
-| Shelly gut **20 min** ohne Kontakt (ab v12) | ⚠️ Push-Meldung „Störmelder offline“ aufs Handy des Betreuers, danach ✅ „wieder online“. Nichts an WhatsApp. |
+| Lebenszeichen vom Shelly alle **5 min** | Anzeige „Shelly online“ im Dashboard. Nach **15 min** ohne Kontakt geht sie aus. Es wird **keine** WhatsApp-Nachricht verschickt. |
+| Shelly gut **20 min** ohne Kontakt | ⚠️ Push-Meldung „Störmelder offline“ aufs Handy des Betreuers, danach ✅ „wieder online“. Nichts an WhatsApp. |
 
 Kurzes Flackern der Lampe wird ignoriert (Entprellung). Ist Home Assistant nicht erreichbar,
 versucht der Shelly es alle 30 s erneut, höchstens 20-mal (≈ 10 Minuten).
@@ -287,7 +279,7 @@ Meldung und warum sie gesendet oder verworfen wurde.
 - Der Shelly wird **nicht** über den Alarmausgang versorgt, sondern fest über L/N mit eigener
   Sicherung. Das Koppelrelais trennt ihn vom Alarmausgang (seit dem Defekt am 25.12.2026).
 - Ist die Steuerung komplett stromlos, ist auch der Shelly aus und meldet **nichts**.
-  Ab v12 zeigt das Dashboard das aber nach 15 min an („Shelly online“ geht aus).
+  Das Dashboard zeigt das aber nach 15 min an („Shelly online“ geht aus).
 - Sind Internet oder Home Assistant länger als ~10 Minuten weg, geht die Meldung verloren.
 - Der Störmelder ersetzt keine vorgeschriebene Sicherheitseinrichtung der Heizung.
 
